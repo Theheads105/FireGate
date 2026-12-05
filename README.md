@@ -93,7 +93,7 @@ chmod +x scripts/install-unix.sh
    fbm ui
    ```
 2. **Import a Firebase Service Account key**:
-   - In the Firebase Console, open **Project settings -> Service accounts** and generate a JSON key (granting it the roles needed for your deploy targets, such as *Firebase Hosting Admin*, *Cloud Functions Developer*, or *Firebase Rules Admin*).
+   - Follow the step-by-step [Service Account Guide (EN / IT)](./docs/SERVICE_ACCOUNT_GUIDE.md) to create a least-privilege deploy Service Account or download a `.json` key from an existing one.
    - Click **+ Carica Service Account (.json)** in FireGate. Once imported into the DPAPI vault, delete the downloaded `.json` file.
 3. **Authorize your project directory & lock `allowedTargets`**:
    - Pick your project folder in the dashboard, bind its Vault key, and check only the targets allowed for that folder (for example `functions` and `firestore:rules`, leaving `hosting` unchecked).
@@ -179,7 +179,7 @@ Pass `--json` to any CLI command for structured machine-readable output.
 **FireGate** nasce per risolvere un problema concreto: lavorare su più progetti Firebase di clienti diversi dallo stesso PC (magari con l'aiuto di agenti AI come Codex, Antigravity o VS Code) senza dover fare `logout/login` continuo e senza rischiare di pubblicare il sito del Cliente A sul progetto del Cliente B.
 
 1. Avvia `FireGate.exe` (doppio clic o `fbm ui` da terminale).
-2. Carica per ciascun progetto il file `.json` del Service Account: viene cifrato subito tramite **Windows DPAPI** dentro `~/.firegate/vault.json` e puoi cestinare il file in chiaro.
+2. Carica per ciascun progetto il file `.json` del Service Account (vedi la [Guida passo-passo ai Service Account](./docs/SERVICE_ACCOUNT_GUIDE.md#guida-in-italiano-come-scaricare-o-creare-il-file-json-su-firebase)): viene cifrato subito tramite **Windows DPAPI** dentro `~/.firegate/vault.json` e puoi cestinare il file in chiaro.
 3. Spunta per ogni cartella solo gli **`allowedTargets`** ammessi (es. `functions` e `firestore:rules`, lasciando spento `hosting` per evitare disastri sul sito in produzione) e metti in **Quarantena** le vecchie copie `_OLD`.
 4. Collega il server MCP (`FireGate.exe mcp`) e la Skill `SKILL.md`: ogni tentativo di deploy fuori regola viene bloccato a monte, e quelli conformi ti chiedono comunque il via libera tramite finestra nativa di Windows in primo piano.
 

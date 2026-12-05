@@ -140,6 +140,7 @@ public static class DashboardHtml
     </div>
     <div style="display:flex; gap:10px; align-items:center;">
       <span id="platformBadge" class="badge info"></span>
+      <button onclick="openGuideModal()">? Guida JSON Firebase</button>
       <button class="primary" onclick="openVaultModal()">+ Carica Service Account (.json)</button>
       <button onclick="loadOverview()">Aggiorna Scansione</button>
     </div>
@@ -177,6 +178,7 @@ public static class DashboardHtml
       <p style="font-size:13px; color:var(--muted);">
         Seleziona il file <code>.json</code> scaricato da Firebase Console (<em>Impostazioni Progetto &rarr; Account di servizio</em>).
         FireGate lo cifra immediatamente con Windows DPAPI: dopo l'importazione puoi eliminare il file scaricato.
+        <a href="#" onclick="closeModals(); openGuideModal(); return false;" style="color:var(--accent);">Non sai dove scaricarlo o che permessi dare? Apri la guida passo-passo.</a>
       </p>
       <div class="field">
         <label>Etichetta Cliente (opzionale)</label>
@@ -193,6 +195,50 @@ public static class DashboardHtml
       <div style="display:flex; justify-content:flex-end; gap:10px;">
         <button onclick="closeModals()">Annulla</button>
         <button class="primary" onclick="submitVaultImport()">Cifra &amp; Salva nel Vault</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Guida Service Account -->
+  <div id="guideModal" class="modal-bg">
+    <div class="modal" style="max-width:700px;">
+      <h3 style="margin-top:0;">Come ottenere il file .json del Service Account</h3>
+      <div style="font-size:13px; line-height:1.55; display:flex; flex-direction:column; gap:14px;">
+        <div style="background:var(--panel-2); border:1px solid var(--border); padding:12px 14px; border-radius:6px;">
+          <strong style="color:var(--accent);">1. Metodo Veloce (da Firebase Console)</strong>
+          <ol style="margin:6px 0 0 18px; padding:0;">
+            <li>Apri <code>console.firebase.google.com</code> ed entra nel progetto del cliente.</li>
+            <li>Clicca l'<strong>Ingranaggio &rarr; Impostazioni progetto &rarr; Account di servizio</strong>.</li>
+            <li>Clicca <strong>Genera nuova chiave privata</strong> sotto <em>Firebase Admin SDK</em>.</li>
+            <li><strong>Importante per il deploy</strong>: clicca in alto a destra <em>Gestisci autorizzazioni account di servizio</em> &rarr; menu <strong>IAM</strong> a sinistra &rarr; matita su <code>firebase-adminsdk-...</code> e aggiungi il ruolo <strong>Amministratore Firebase</strong> (o <em>Amministratore Firebase Hosting</em>).</li>
+          </ol>
+        </div>
+
+        <div style="background:var(--panel-2); border:1px solid var(--border); padding:12px 14px; border-radius:6px;">
+          <strong style="color:var(--ok);">2. Da un Service Account già esistente (Google Cloud)</strong>
+          <ol style="margin:6px 0 0 18px; padding:0;">
+            <li>Vai su <code>console.cloud.google.com/iam-admin/serviceaccounts</code> e scegli il progetto in alto.</li>
+            <li>Clicca sull'email del Service Account esistente &rarr; scheda <strong>Chiavi (Keys)</strong>.</li>
+            <li>Clicca <strong>Aggiungi chiave &rarr; Crea nuova chiave &rarr; JSON</strong> (crea una nuova coppia crittografica senza disattivare quelle già in uso).</li>
+          </ol>
+        </div>
+
+        <div style="background:var(--panel-2); border:1px solid var(--border); padding:12px 14px; border-radius:6px;">
+          <strong style="color:var(--warn);">3. Creare un Service Account nuovo a permessi minimi (Consigliato)</strong>
+          <ol style="margin:6px 0 0 18px; padding:0;">
+            <li>Su <code>console.cloud.google.com/iam-admin/serviceaccounts</code> clicca <strong>+ Crea account di servizio</strong> (es. <code>firegate-deployer</code>).</li>
+            <li>Assegna i ruoli base <strong>Firebase Viewer</strong> + <strong>Service Usage Consumer</strong>, più solo ciò che ti serve pubblicare:
+              <br/>&bull; Hosting: <code>Firebase Hosting Admin</code>
+              <br/>&bull; Regole DB/Storage: <code>Firebase Rules Admin</code> + <code>Cloud Datastore Index Admin</code>
+              <br/>&bull; Cloud Functions: <code>Cloud Functions Developer</code> + <code>Cloud Run Admin</code> + <code>Artifact Registry Writer</code> + <code>Service Account User</code>
+            </li>
+            <li>Apri la scheda <strong>Chiavi &rarr; Aggiungi chiave &rarr; JSON</strong>, importala qui in FireGate e <strong>cancella subito il file scaricato da Download</strong>.</li>
+          </ol>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+        <button onclick="closeModals()">Chiudi</button>
+        <button class="primary" onclick="closeModals(); openVaultModal();">Importa .json Ora</button>
       </div>
     </div>
   </div>
@@ -422,6 +468,10 @@ public static class DashboardHtml
 
     function closeModals() {
       document.querySelectorAll(".modal-bg").forEach(m => m.classList.remove("open"));
+    }
+
+    function openGuideModal() {
+      document.getElementById("guideModal").classList.add("open");
     }
 
     function openVaultModal() {
