@@ -1,0 +1,25 @@
+# .NET build artifacts
+bin/
+obj/
+out/
+dist/
+publish/
+*.user
+*.suo
+*.pdb
+
+# OS & Editor files
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Never commit service account keys or local runtime vaults
+*service-account*.json
+*firebase-adminsdk*.json
+.firegate/
+vault.json
+audit.jsonl
+*.bak
+*.tmp

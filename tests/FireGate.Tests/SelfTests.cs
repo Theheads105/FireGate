@@ -1,0 +1,192 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FireGate.Core;
+using FireGate.Models;
+using FireGate.Security;
+
+var tempRoot = Path.Combine(Path.GetTempPath(), $"firegate-tests-{Guid.NewGuid():N}");
+var dataDir = Path.Combine(tempRoot, "data");
+var projDir = Path.Combine(tempRoot, "client-b-app");
+var oldDir = Path.Combine(tempRoot, "client-b-app_OLD");
+
+Directory.CreateDirectory(dataDir);
+Directory.CreateDirectory(Path.Combine(projDir, "functions"));
+Directory.CreateDirectory(Path.Combine(projDir, "public"));
+Directory.CreateDirectory(oldDir);
+
+Environment.SetEnvironmentVariable("FIREGATE_DATA_DIR", dataDir);
+
+int passed = 0;
+void Assert(bool condition, string name)
+{
+    if (!condition)
+        throw new Exception($"TEST FAILED: {name}");
+    Console.WriteLine($"  [PASS] {name}");
+    passed++;
+}
+
+try
+{
+    Console.WriteLine("Running FireGate security & protocol test suite...");
+
+    // Prepare mock Firebase project directory
+    File.WriteAllText(Path.Combine(projDir, ".firebaserc"), """{"projects":{"default":"client-b-prod"}}""");
+    File.WriteAllText(Path.Combine(projDir, "firestore.rules"), "rules_version = '2';");
+    File.WriteAllText(Path.Combine(projDir, "firebase.json"), """
+    {
+      "hosting": { "public": "public" },
+      "functions": { "source": "functions" },
+      "firestore": { "rules": "firestore.rules" }
+    }
+    """);
+
+    // 1. Unregistered directory must be SUSPENDED
+    var unreg = GateVerifier.Verify(projDir);
+    Assert(!unreg.Passed && unreg.Anomalies.Any(a => a.Code == "UNREGISTERED_ENVIRONMENT"),
+        "Unregistered directory is blocked by default");
+
+    // 2. DPAPI / AES-GCM Vault encryption never writes plaintext private key to disk
+    var fakeSaClientB = """
+    {
+      "type": "service_account",
+      "project_id": "client-b-prod",
+      "private_key_id": "abcd1234efgh5678",
+      "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\n",
+      "client_email": "deployer@client-b-prod.iam.gserviceaccount.com"
+    }
+    """;
+
+    var keyB = VaultService.ImportServiceAccountJson(fakeSaClientB, "Client B Deployer");
+    var rawVaultOnDisk = File.ReadAllText(VaultService.GetVaultPath(), Encoding.UTF8);
+    Assert(!rawVaultOnDisk.Contains("BEGIN PRIVATE KEY"), "Vault file on disk never contains plaintext private key");
+    if (OperatingSystem.IsWindows())
+        Assert(keyB.EncryptionScheme == "windows-dpapi", "Windows uses native crypt32.dll DPAPI encryption");
+
+    // Ephemeral lease materializes & wipes cleanly on Dispose
+    string leasedPath;
+    using (var lease = VaultService.MaterializeEphemeralCredential(keyB.KeyId))
+    {
+        leasedPath = lease.FilePath;
+        Assert(File.Exists(leasedPath), "Ephemeral credential exists during lease");
+    }
+    Assert(!File.Exists(leasedPath), "Ephemeral credential securely wiped and deleted after Dispose");
+
+    // 3. Cross-client Service Account mismatch must be caught!
+    var fakeSaClientA = """
+    {
+      "type": "service_account",
+      "project_id": "client-a-prod",
+      "private_key_id": "9999888877776666",
+      "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\n",
+      "client_email": "deployer@client-a-prod.iam.gserviceaccount.com"
+    }
+    """;
+    var keyA = VaultService.ImportServiceAccountJson(fakeSaClientA, "Client A Deployer");
+
+    RegistryService.UpsertProfile(new ProjectProfile
+    {
+        ClientName = "Client B",
+        Directory = projDir,
+        ProjectId = "client-b-prod",
+        Mode = "authorized",
+        AuthMode = "service_account",
+        VaultKeyId = keyA.KeyId, // WRONG CLIENT KEY!
+        AllowedTargets = new List<string> { "functions", "firestore:rules" }
+    });
+
+    var mismatchReport = GateVerifier.Verify(projDir);
+    Assert(!mismatchReport.Passed && mismatchReport.Anomalies.Any(a => a.Code == "SERVICE_ACCOUNT_PROJECT_MISMATCH"),
+        "Cross-client Service Account <-> Project mismatch is blocked");
+    Assert(mismatchReport.OfficialMessage.Contains("pubblichi nuovamente nel posto sbagliato"),
+        "Official suspension quote returned on mismatch");
+
+    // 4. Bind right key & test `allowed_targets` blocking `--only hosting` and wildcard deploy!
+    RegistryService.UpsertProfile(new ProjectProfile
+    {
+        ClientName = "Client B",
+        Directory = projDir,
+        ProjectId = "client-b-prod",
+        Mode = "authorized",
+        AuthMode = "service_account",
+        VaultKeyId = keyB.KeyId,
+        AllowedTargets = new List<string> { "functions", "firestore:rules" },
+        RequireNativeApproval = true
+    });
+
+    var noOnlyRes = SafeDeployer.Execute(projDir, Array.Empty<string>(), dryRun: true);
+    Assert(!noOnlyRes.Ok && noOnlyRes.Blocked && noOnlyRes.Report.Anomalies.Any(a => a.Code == "UNSPECIFIED_TARGET_BLOCKED"),
+        "Deploy without --only is blocked when allowed_targets is restricted");
+
+    var hostingRes = SafeDeployer.Execute(projDir, new[] { "hosting" }, dryRun: true);
+    Assert(!hostingRes.Ok && hostingRes.Blocked && hostingRes.Report.Anomalies.Any(a => a.Code == "TARGET_FORBIDDEN_BY_POLICY"),
+        "Deploy with --only hosting is blocked when hosting is excluded from allowed_targets");
+
+    var functionsRes = SafeDeployer.Execute(projDir, new[] { "functions" }, dryRun: true);
+    Assert(functionsRes.Ok && !functionsRes.Blocked && functionsRes.DryRun,
+        "Deploy with --only functions passes all checks in dry-run");
+
+    // 5. Quarantine permanently blocks _OLD directory
+    File.WriteAllText(Path.Combine(oldDir, ".firebaserc"), """{"projects":{"default":"client-b-prod"}}""");
+    File.WriteAllText(Path.Combine(oldDir, "firebase.json"), """{"firestore":{"rules":"firestore.rules"}}""");
+    File.WriteAllText(Path.Combine(oldDir, "firestore.rules"), "rules_version = '2';");
+
+    RegistryService.UpsertProfile(new ProjectProfile
+    {
+        ClientName = "Client B OLD",
+        Directory = oldDir,
+        ProjectId = "client-b-prod",
+        Mode = "quarantined",
+        Notes = "Archived v1"
+    });
+
+    var quarReport = GateVerifier.Verify(oldDir);
+    Assert(!quarReport.Passed && quarReport.Anomalies.Any(a => a.Code == "DIRECTORY_QUARANTINED"),
+        "Quarantined _OLD directory is permanently blocked");
+
+    // 6. Test MCP stdio JSON-RPC server protocol
+    var fireGateDll = typeof(FireGate.Program).Assembly.Location;
+    var psi = new ProcessStartInfo("dotnet")
+    {
+        UseShellExecute = false,
+        RedirectStandardInput = true,
+        RedirectStandardOutput = true
+    };
+    psi.ArgumentList.Add(fireGateDll);
+    psi.ArgumentList.Add("mcp");
+    psi.Environment["FIREGATE_DATA_DIR"] = dataDir;
+
+    using (var mcpProc = Process.Start(psi)!)
+    {
+        mcpProc.StandardInput.WriteLine("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}""");
+        mcpProc.StandardInput.WriteLine("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""");
+        var req3 = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 3, method = "tools/call", @params = new { name = "fbm_safe_deploy", arguments = new { directory = projDir, target = "hosting", dryRun = true } } });
+        var req4 = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 4, method = "tools/call", @params = new { name = "fbm_safe_deploy", arguments = new { directory = projDir, target = "functions", dryRun = true } } });
+        mcpProc.StandardInput.WriteLine(req3);
+        mcpProc.StandardInput.WriteLine(req4);
+        mcpProc.StandardInput.Close();
+
+        var initResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
+        Assert(initResp["result"]?["serverInfo"]?["name"]?.GetValue<string>() == "firegate-mcp", "MCP initialize handshake succeeds");
+
+        var toolsResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
+        var toolsArr = toolsResp["result"]?["tools"]?.AsArray();
+        Assert(toolsArr is not null && toolsArr.Count == 5, "MCP tools/list exposes all 5 typed tools");
+
+        var hostCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
+        Assert(hostCallResp["result"]?["isError"]?.GetValue<bool>() == true, "MCP fbm_safe_deploy blocks forbidden target 'hosting'");
+
+        var fnCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
+        Assert(fnCallResp["result"]?["isError"]?.GetValue<bool>() == false, "MCP fbm_safe_deploy allows permitted target 'functions' (dryRun)");
+
+        mcpProc.WaitForExit(5000);
+    }
+
+    Console.WriteLine($"\nAll {passed} FireGate tests passed!");
+    return 0;
+}
+finally
+{
+    try { Directory.Delete(tempRoot, recursive: true); } catch { }
+}
