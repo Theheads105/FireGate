@@ -74,6 +74,20 @@ public static class ControlServer
                     return;
                 }
 
+                if (req.Method == "GET" && req.Path == "/favicon.ico")
+                {
+                    var ico = ReadEmbeddedAsset("firegate.ico");
+                    await WriteResponseAsync(stream, 200, "image/x-icon", ico);
+                    return;
+                }
+
+                if (req.Method == "GET" && req.Path == "/logo.png")
+                {
+                    var png = ReadEmbeddedAsset("firegate-logo.png");
+                    await WriteResponseAsync(stream, 200, "image/png", png);
+                    return;
+                }
+
                 if (req.Path.StartsWith("/api/", StringComparison.Ordinal))
                 {
                     if (!req.Headers.TryGetValue("x-firegate-token", out var tok) || tok != sessionToken)
@@ -355,6 +369,15 @@ public static class ControlServer
         await stream.WriteAsync(headerBytes);
         await stream.WriteAsync(body);
         await stream.FlushAsync();
+    }
+
+    private static byte[] ReadEmbeddedAsset(string logicalName)
+    {
+        using var s = typeof(ControlServer).Assembly.GetManifestResourceStream(logicalName);
+        if (s is null) return Array.Empty<byte>();
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
     }
 
     private static void OpenUrlInDefaultBrowser(string url)

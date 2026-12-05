@@ -14,6 +14,12 @@
     <Description>Local cryptographic safety gate, DPAPI Service Account vault, and MCP server for Firebase deployments.</Description>
     <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <ApplicationIcon>..\..\assets\firegate.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\firegate.ico" LogicalName="firegate.ico" />
+    <EmbeddedResource Include="..\..\assets\logo.png" LogicalName="firegate-logo.png" />
+  </ItemGroup>
 
 </Project>

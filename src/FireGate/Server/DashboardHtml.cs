@@ -10,6 +10,7 @@ public static class DashboardHtml
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <title>FireGate · Firebase Deploy Safety Gate & DPAPI Vault</title>
   <style>
     :root {
@@ -132,6 +133,7 @@ public static class DashboardHtml
 <body>
   <header>
     <div class="brand">
+      <img src="/logo.png" alt="FireGate Logo" style="width:44px; height:44px; border-radius:10px; box-shadow:0 0 14px rgba(245,158,11,0.35);" />
       <span class="stamp">FireGate v1.0</span>
       <div>
         <h1>Firebase Safety Gate &amp; DPAPI Vault</h1>

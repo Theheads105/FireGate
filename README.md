@@ -1,4 +1,8 @@
-# FireGate
+<p align="center">
+  <img src="./assets/logo.png" alt="FireGate Logo" width="210" />
+</p>
+
+<h1 align="center">FireGate</h1>
 
 **FireGate** (`FireGate.exe` / `fbm`) is a local cryptographic safety gate, Service Account vault, and Model Context Protocol (MCP) server for Firebase. It stops both humans and autonomous AI coding agents (Codex, Antigravity, Claude Code, Cursor, VS Code Copilot) from deploying the wrong code, using the wrong Google identity, or overwriting production Hosting on the wrong Firebase project.
 
