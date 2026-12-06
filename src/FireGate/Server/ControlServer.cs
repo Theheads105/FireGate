@@ -163,14 +163,34 @@ public static class ControlServer
                         }
                     }
 
+                    var authMode = r.TryGetProperty("authMode", out var am) ? am.GetString() ?? "service_account" : "service_account";
+                    var vaultKeyId = r.TryGetProperty("vaultKeyId", out var vk) ? vk.GetString() : null;
+                    var rawPid = r.TryGetProperty("projectId", out var pid) ? pid.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(rawPid) && authMode == "service_account" && !string.IsNullOrWhiteSpace(vaultKeyId))
+                    {
+                        rawPid = VaultService.GetKeyMetadata(vaultKeyId)?.ProjectId;
+                    }
+                    if (string.IsNullOrWhiteSpace(rawPid))
+                    {
+                        rawPid = local.RcDefaultProject ?? local.EffectiveProject;
+                    }
+                    var finalProjectId = rawPid?.Trim();
+
+                    var syncRc = r.TryGetProperty("syncFirebaserc", out var sr) && sr.GetBoolean();
+                    if (syncRc && !string.IsNullOrWhiteSpace(finalProjectId) && Directory.Exists(dir))
+                    {
+                        WriteFirebasercDefault(dir, finalProjectId);
+                        local = FirebaseInspector.InspectDirectory(dir);
+                    }
+
                     var profile = new ProjectProfile
                     {
                         ClientName = r.TryGetProperty("clientName", out var cn) ? cn.GetString() ?? "" : "",
                         Directory = dir,
-                        ProjectId = r.TryGetProperty("projectId", out var pid) ? pid.GetString() : local.RcDefaultProject,
+                        ProjectId = finalProjectId,
                         Mode = "authorized",
-                        AuthMode = r.TryGetProperty("authMode", out var am) ? am.GetString() ?? "service_account" : "service_account",
-                        VaultKeyId = r.TryGetProperty("vaultKeyId", out var vk) ? vk.GetString() : null,
+                        AuthMode = authMode,
+                        VaultKeyId = vaultKeyId,
                         GoogleAccount = r.TryGetProperty("googleAccount", out var ga) ? ga.GetString() : null,
                         AllowedTargets = targets,
                         RequireNativeApproval = !r.TryGetProperty("requireNativeApproval", out var rna) || rna.GetBoolean(),
@@ -369,6 +389,36 @@ public static class ControlServer
         await stream.WriteAsync(headerBytes);
         await stream.WriteAsync(body);
         await stream.FlushAsync();
+    }
+
+    private static void WriteFirebasercDefault(string targetDir, string projectId)
+    {
+        var rcPath = Path.Combine(PathUtils.CanonicalDisplayPath(targetDir), ".firebaserc");
+        System.Text.Json.Nodes.JsonObject rootObj;
+        if (File.Exists(rcPath))
+        {
+            try
+            {
+                rootObj = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(rcPath, Encoding.UTF8)) as System.Text.Json.Nodes.JsonObject
+                          ?? new System.Text.Json.Nodes.JsonObject();
+            }
+            catch
+            {
+                rootObj = new System.Text.Json.Nodes.JsonObject();
+            }
+        }
+        else
+        {
+            rootObj = new System.Text.Json.Nodes.JsonObject();
+        }
+
+        if (rootObj["projects"] is not System.Text.Json.Nodes.JsonObject projs)
+        {
+            projs = new System.Text.Json.Nodes.JsonObject();
+            rootObj["projects"] = projs;
+        }
+        projs["default"] = projectId;
+        File.WriteAllText(rcPath, rootObj.ToJsonString(JsonDefaults.IndentedOptions) + "\n", Encoding.UTF8);
     }
 
     private static byte[] ReadEmbeddedAsset(string logicalName)

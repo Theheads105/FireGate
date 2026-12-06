@@ -270,7 +270,7 @@ public static class DashboardHtml
       </div>
       <div class="field" id="fieldVaultKey">
         <label>Chiave Service Account (dal Vault)</label>
-        <select id="pVaultKey"></select>
+        <select id="pVaultKey" onchange="syncProjectFromSelectedKey()"></select>
       </div>
       <div class="field" id="fieldOAuth" style="display:none;">
         <label>Email Account Google OAuth</label>
@@ -287,6 +287,12 @@ public static class DashboardHtml
           <label style="color:var(--warn);"><input type="checkbox" class="t-chk" value="hosting" /> hosting (Sito Web!)</label>
           <label style="color:var(--danger);"><input type="checkbox" class="t-chk" value="*" /> * (Tutti i target)</label>
         </div>
+      </div>
+      <div class="field">
+        <label style="text-transform:none; color:var(--text); display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <input id="pSyncRc" type="checkbox" checked />
+          Crea o riallinea automaticamente il file <code>.firebaserc</code> nella cartella col progetto scelto
+        </label>
       </div>
       <div class="field">
         <label style="text-transform:none; color:var(--text); display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -513,6 +519,14 @@ public static class DashboardHtml
       document.getElementById("fieldOAuth").style.display = mode === "oauth_account" ? "flex" : "none";
     }
 
+    function syncProjectFromSelectedKey() {
+      const keyId = document.getElementById("pVaultKey").value;
+      const found = (STATE.vaultKeys || []).find(k => k.keyId === keyId);
+      if (found && !document.getElementById("pProject").value.trim()) {
+        document.getElementById("pProject").value = found.projectId;
+      }
+    }
+
     function openProfileModal(idx) {
       const item = STATE.scan.projects[idx];
       const r = item.report;
@@ -523,6 +537,7 @@ public static class DashboardHtml
       document.getElementById("pProject").value = (p && p.projectId) || r.rcDefaultProject || r.selectedProject || "";
       document.getElementById("pAuthMode").value = (p && p.authMode) || (STATE.vaultKeys.length ? "service_account" : "oauth_account");
       document.getElementById("pOAuthEmail").value = (p && p.googleAccount) || STATE.scan.globalDefaultOAuthEmail || "";
+      document.getElementById("pSyncRc").checked = !r.rcDefaultProject;
       document.getElementById("pPopup").checked = p ? p.requireNativeApproval : true;
       document.getElementById("pNotes").value = (p && p.notes) || "";
 
@@ -531,6 +546,8 @@ public static class DashboardHtml
       sel.innerHTML = STATE.vaultKeys.length
         ? STATE.vaultKeys.map(k => `<option value="${esc(k.keyId)}" ${(p && p.vaultKeyId === k.keyId) || (!p && k.projectId === matchingProj) ? "selected" : ""}>${esc(k.label)} [${esc(k.projectId)}]</option>`).join("")
         : `<option value="">-- Nessuna chiave nel Vault (caricala prima!) --</option>`;
+
+      syncProjectFromSelectedKey();
 
       const activeTargets = (p && p.allowedTargets && p.allowedTargets.length) ? p.allowedTargets : ["functions", "firestore:rules"];
       document.querySelectorAll(".t-chk").forEach(chk => {
@@ -554,6 +571,7 @@ public static class DashboardHtml
           vaultKeyId: document.getElementById("pVaultKey").value,
           googleAccount: document.getElementById("pOAuthEmail").value,
           allowedTargets,
+          syncFirebaserc: document.getElementById("pSyncRc").checked,
           requireNativeApproval: document.getElementById("pPopup").checked,
           notes: document.getElementById("pNotes").value
         });
