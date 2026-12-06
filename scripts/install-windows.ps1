@@ -23,7 +23,17 @@ if (Test-Path "$InstallDir\FireGate.exe") {
     Copy-Item "$StageDir\FireGate.exe" "$InstallDir\FireGate.exe" -Force
 }
 
-Copy-Item "$StageDir\FireGate.exe" "$InstallDir\fbm.exe" -Force
+Remove-Item "$InstallDir\fbm.old.exe" -Force -ErrorAction SilentlyContinue
+if (Test-Path "$InstallDir\fbm.exe") {
+    try {
+        Copy-Item "$StageDir\FireGate.exe" "$InstallDir\fbm.exe" -Force -ErrorAction Stop
+    } catch {
+        Move-Item "$InstallDir\fbm.exe" "$InstallDir\fbm.old.exe" -Force
+        Copy-Item "$StageDir\FireGate.exe" "$InstallDir\fbm.exe" -Force
+    }
+} else {
+    Copy-Item "$StageDir\FireGate.exe" "$InstallDir\fbm.exe" -Force
+}
 Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue
 
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")

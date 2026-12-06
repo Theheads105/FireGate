@@ -183,6 +183,11 @@ try
         mcpProc.WaitForExit(5000);
     }
 
+    // 7. Verify camelCase JSON serialization for Web Control Room API DTOs
+    var scanJson = JsonSerializer.Serialize(new WorkspaceScanResult(), JsonDefaults.Options);
+    Assert(scanJson.Contains("\"projects\":") && scanJson.Contains("\"orphanTraps\":"),
+        "Control Room API DTOs serialize in camelCase (projects, orphanTraps)");
+
     Console.WriteLine($"\nAll {passed} FireGate tests passed!");
     return 0;
 }

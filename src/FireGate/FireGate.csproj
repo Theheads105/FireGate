@@ -14,7 +14,7 @@
     <Description>Local cryptographic safety gate, DPAPI Service Account vault, and MCP server for Firebase deployments.</Description>
     <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <ApplicationIcon>..\..\assets\firegate.ico</ApplicationIcon>
+    <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows'))">..\..\assets\firegate.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

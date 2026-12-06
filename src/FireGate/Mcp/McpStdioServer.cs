@@ -81,6 +81,12 @@ public static class McpStdioServer
 
                 "tools/list" => OkResponse(idNode, BuildToolsList()),
 
+                "resources/list" => OkResponse(idNode, new JsonObject { ["resources"] = new JsonArray() }),
+
+                "resources/templates/list" => OkResponse(idNode, new JsonObject { ["resourceTemplates"] = new JsonArray() }),
+
+                "prompts/list" => OkResponse(idNode, new JsonObject { ["prompts"] = new JsonArray() }),
+
                 "tools/call" => HandleToolCall(idNode, @params),
 
                 _ => ErrorResponse(idNode, -32601, $"Method not found: {method}")
