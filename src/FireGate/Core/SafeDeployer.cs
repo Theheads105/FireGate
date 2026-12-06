@@ -148,7 +148,8 @@ public static class SafeDeployer
         }
 
         // Out-of-band Native OS Confirmation Dialog (holds MCP / CLI in pause until human clicks Yes!)
-        if (profile.RequireNativeApproval)
+        var globalApproval = RegistryService.Load().GlobalRequireApproval;
+        if (profile.RequireNativeApproval && globalApproval)
         {
             var targetsForPopup = parsedTargets.Count > 0 ? parsedTargets : report.PublishTargetsSummary;
             var approved = NativeConfirmation.RequestDeployApproval(

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,17 +13,45 @@ namespace FireGate;
 
 public static class Program
 {
-    public static async Task<int> Main(string[] args)
+    [STAThread]
+    public static int Main(string[] args)
     {
-        Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         VaultService.SweepStaleEphemeralCredentials();
 
-        // Double-clicking FireGate.exe on Windows with no arguments launches the Control Room UI & Server!
+#if WINDOWS_GUI
+        if (args.Length == 0 || args[0] is "--tray" or "ui" or "gui")
+        {
+            using var mutex = new Mutex(initiallyOwned: true, "Local\\FireGateDesktopSingleton_v2", out var createdNew);
+            if (!createdNew)
+            {
+                MessageBox.Show(
+                    "FireGate è già aperto (controlla l'icona vicino all'orologio nella System Tray in basso a destra!).",
+                    "FireGate già attivo",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return 0;
+            }
+
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            var startTray = args.Any(a => string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase));
+            Application.Run(new Gui.MainForm(startTray));
+            return 0;
+        }
+#endif
+
+        Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        // If console build (`fbm.exe`) is launched with no arguments on Windows, open FireGate.exe GUI!
         if (args.Length == 0 && !Console.IsInputRedirected)
         {
+            if (TryLaunchSiblingWindowsGui())
+                return 0;
+
             using var cts = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-            await ControlServer.RunAsync(port: 4747, openBrowser: true, ct: cts.Token);
+            ControlServer.RunAsync(port: 4747, openBrowser: true, ct: cts.Token).GetAwaiter().GetResult();
             return 0;
         }
 
@@ -51,15 +80,49 @@ public static class Program
                     return RunPreToolUseHook();
 
                 case "ui":
-                case "serve":
-                case "server":
+                case "gui":
                 case "dashboard":
                 {
+                    if (!flags.ContainsKey("web") && TryLaunchSiblingWindowsGui())
+                    {
+                        Console.WriteLine("Avviata la finestra nativa FireGate.exe.");
+                        return 0;
+                    }
                     var port = flags.TryGetValue("port", out var pStr) && int.TryParse(pStr, out var pNum) ? pNum : 4747;
                     var openBrowser = !flags.ContainsKey("no-open");
                     using var cts = new CancellationTokenSource();
                     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-                    await ControlServer.RunAsync(port, openBrowser, cts.Token);
+                    ControlServer.RunAsync(port, openBrowser, cts.Token).GetAwaiter().GetResult();
+                    return 0;
+                }
+
+                case "init":
+                {
+                    var name = flags.TryGetValue("name", out var nm) ? nm : flags.TryGetValue("client", out var cl) ? cl : null;
+                    var hosting = !flags.ContainsKey("no-hosting");
+                    var db = !flags.ContainsKey("no-db");
+                    var functions = flags.ContainsKey("functions");
+                    var pub = flags.TryGetValue("public", out var pb) && !string.IsNullOrWhiteSpace(pb) ? pb : "public";
+
+                    var prof = ProjectInitializer.InitializeWorkspace(dir, name, hosting, db, functions, pub);
+                    if (asJson)
+                        Console.WriteLine(JsonSerializer.Serialize(prof, JsonDefaults.IndentedOptions));
+                    else
+                        Console.WriteLine($"Progetto '{prof.ClientName}' inizializzato in {prof.Directory}.\nOra apri FireGate e trascina il file .json sulla riga del progetto!");
+                    return 0;
+                }
+
+                case "bind":
+                {
+                    if (!flags.TryGetValue("file", out var jsonPath) || string.IsNullOrWhiteSpace(jsonPath))
+                        throw new InvalidOperationException("Specifica --file <percorso-chiave.json>.");
+                    var raw = File.ReadAllText(jsonPath, Encoding.UTF8);
+                    var name = flags.TryGetValue("name", out var nm) ? nm : flags.TryGetValue("client", out var cl) ? cl : null;
+                    var (prof, key) = ProjectInitializer.BindServiceAccountJsonToDirectory(dir, raw, name);
+                    if (asJson)
+                        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, profile = prof, key }, JsonDefaults.IndentedOptions));
+                    else
+                        Console.WriteLine($"[PROTETTO] '{prof.ClientName}' collegato al progetto '{prof.ProjectId}' con chiave cifrata ({key.EncryptionScheme}).");
                     return 0;
                 }
 
@@ -119,7 +182,7 @@ public static class Program
                         if (asJson)
                             Console.WriteLine(JsonSerializer.Serialize(keys, JsonDefaults.IndentedOptions));
                         else if (keys.Count == 0)
-                            Console.WriteLine("Vault is empty. Import a Service Account JSON with: fbm vault import --file <path.json>");
+                            Console.WriteLine("Vault vuoto. Trascina un file .json su una riga dentro FireGate.exe.");
                         else
                             foreach (var k in keys)
                                 Console.WriteLine($"[{k.KeyId}] {k.Label} | project: {k.ProjectId} | {k.ClientEmail} ({k.EncryptionScheme})");
@@ -132,18 +195,10 @@ public static class Program
                         var raw = File.ReadAllText(filePath, Encoding.UTF8);
                         var label = flags.TryGetValue("label", out var lbl) ? lbl : null;
                         var meta = VaultService.ImportServiceAccountJson(raw, label);
-                        RegistryService.AppendAudit(new AuditEntry
-                        {
-                            Action = "VAULT_KEY_IMPORTED",
-                            Actor = "cli",
-                            Identity = meta.ClientEmail,
-                            ProjectId = meta.ProjectId,
-                            Detail = $"keyId={meta.KeyId} ({meta.EncryptionScheme})"
-                        });
                         if (asJson)
                             Console.WriteLine(JsonSerializer.Serialize(meta, JsonDefaults.IndentedOptions));
                         else
-                            Console.WriteLine($"Encrypted and stored Service Account '{meta.ClientEmail}' for project '{meta.ProjectId}' [KeyId: {meta.KeyId}, {meta.EncryptionScheme}].");
+                            Console.WriteLine($"Encrypted Service Account '{meta.ClientEmail}' for project '{meta.ProjectId}' [KeyId: {meta.KeyId}].");
                         return 0;
                     }
                     if (sub is "remove" or "delete")
@@ -173,7 +228,7 @@ public static class Program
                     var oauthEmail = flags.TryGetValue("oauth", out var oa) ? oa : null;
                     var authMode = !string.IsNullOrWhiteSpace(vaultKeyId) ? "service_account"
                         : !string.IsNullOrWhiteSpace(oauthEmail) ? "oauth_account"
-                        : throw new InvalidOperationException("Specify either --vault-key <keyId> (recommended) or --oauth <email>.");
+                        : throw new InvalidOperationException("Specify either --vault-key <keyId> or --oauth <email>.");
 
                     var targetsStr = flags.TryGetValue("allowed-targets", out var at) && !string.IsNullOrWhiteSpace(at)
                         ? at
@@ -202,7 +257,7 @@ public static class Program
                     if (asJson)
                         Console.WriteLine(JsonSerializer.Serialize(new { ok = true, profile = saved, report }, JsonDefaults.IndentedOptions));
                     else
-                        Console.WriteLine($"Authorized profile saved for '{saved.ClientName}' (allowed_targets: [{string.Join(", ", saved.AllowedTargets)}]).\n\n{GateVerifier.FormatHumanReport(report)}");
+                        Console.WriteLine(GateVerifier.FormatHumanReport(report));
                     return 0;
                 }
 
@@ -250,21 +305,13 @@ public static class Program
                         return 0;
                     }
                     Console.WriteLine($"FireGate Scan complete ({scan.Projects.Count} Firebase folders found)");
-                    if (scan.OrphanTraps.Count > 0)
-                    {
-                        Console.WriteLine("\nORPHAN PARENT TRAPS IN firebase-tools:");
-                        foreach (var t in scan.OrphanTraps)
-                            Console.WriteLine($"  [!] {t.RawDirectory} -> {t.ProjectId} (remove with: fbm clean-traps --path \"{t.RawDirectory}\")");
-                    }
-                    Console.WriteLine();
                     foreach (var p in scan.Projects)
                     {
-                        var badge = p.Report.Passed ? "[VERIFIED]   "
+                        var badge = p.Report.Passed ? "[PROTECTED]  "
                             : p.Report.Profile?.Mode == "quarantined" ? "[QUARANTINED]"
-                            : "[SUSPENDED]  ";
+                            : p.Report.Profile?.Mode == "pending_json" ? "[WAIT JSON]  "
+                            : "[UNLINKED]   ";
                         Console.WriteLine($"{badge} {p.Directory} -> project: {p.Report.SelectedProject ?? "-"}");
-                        foreach (var a in p.Report.Anomalies)
-                            Console.WriteLine($"              X ({a.Code}) {a.Message}");
                     }
                     return 0;
                 }
@@ -288,7 +335,7 @@ public static class Program
                     if (asJson)
                         Console.WriteLine(JsonSerializer.Serialize(store.Profiles, JsonDefaults.IndentedOptions));
                     else if (store.Profiles.Count == 0)
-                        Console.WriteLine("No profiles configured. Run 'fbm ui' to set up projects.");
+                        Console.WriteLine("No profiles configured. Open FireGate.exe to connect your projects.");
                     else
                         foreach (var p in store.Profiles)
                             Console.WriteLine($"[{p.Mode.ToUpperInvariant()}] {p.ClientName} | {p.ProjectId ?? "-"} | allowed: [{string.Join(",", p.AllowedTargets)}] | {p.Directory}");
@@ -322,9 +369,27 @@ public static class Program
         }
     }
 
-    /// <summary>
-    /// Built-in PreToolUse hook handler for AI agents (Antigravity, Claude Code) to block raw `firebase deploy` shell bypasses!
-    /// </summary>
+    private static bool TryLaunchSiblingWindowsGui()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            var selfPath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(selfPath)) return false;
+            var dir = Path.GetDirectoryName(selfPath)!;
+            var guiExe = Path.Combine(dir, "FireGate.exe");
+            if (!File.Exists(guiExe) || string.Equals(selfPath, guiExe, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            Process.Start(new ProcessStartInfo(guiExe) { UseShellExecute = true });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static int RunPreToolUseHook()
     {
         try
@@ -341,14 +406,12 @@ public static class Program
                           ?? root?["tool_input"]?["command"]?.GetValue<string>()
                           ?? "";
 
-            // Allow fbm / firegate invocations (they enforce their own checks + native popup)
             if (Regex.IsMatch(cmdLine, @"\b(fbm|firegate)(?:\.exe|\.cmd)?\s+deploy\b", RegexOptions.IgnoreCase))
             {
                 Console.Out.Write("{\"decision\":\"allow\"}");
                 return 0;
             }
 
-            // Detect raw `firebase deploy`
             if (!Regex.IsMatch(cmdLine, @"\bfirebase(?:\.cmd|\.ps1|\.exe)?\s+(?:[^\n;|&]*\s+)?deploy\b", RegexOptions.IgnoreCase))
             {
                 Console.Out.Write("{\"decision\":\"allow\"}");
@@ -445,30 +508,28 @@ public static class Program
     private static void PrintHelp()
     {
         Console.WriteLine("""
-FireGate (fbm) v1.0 - Cryptographic Firebase Deploy Safety Gate, DPAPI Vault & MCP Server
+FireGate (fbm) v2.0 - Native Windows Desktop & System Tray Firebase Safety Gate + MCP Server
 
 Usage:
-  FireGate.exe                      Opens the local Web Control Room & Server (http://127.0.0.1:4747)
-  fbm ui [--port 4747] [--no-open]  Starts the local Web Control Room & REST API
+  FireGate.exe                      Opens the native Windows Desktop & System Tray app (no console window)
+  fbm ui                            Opens FireGate.exe Desktop app on Windows (or web UI on Unix)
   fbm mcp                           Starts the Model Context Protocol (MCP) server over stdio
 
-  fbm verify [--dir <path>] [--only <targets>] [--json]
-      Runs mandatory 3-way check (Identity <-> Project <-> Directory) + allowed_targets policy.
+  fbm init [--dir <path>] [--name "Project Name"] [--functions] [--json]
+      Initializes a folder and registers it in FireGate in 'Waiting for JSON' state.
 
-  fbm deploy --only <targets> [--dir <path>] [--dry-run] [--json] [-- <extra firebase flags>]
+  fbm bind --file <service-account.json> [--dir <path>] [--name "Project Name"] [--json]
+      One-step bind: encrypts JSON via DPAPI, aligns .firebaserc automatically, and protects the folder.
+
+  fbm verify [--dir <path>] [--only <targets>] [--json]
+      Runs mandatory 4-point check (Identity <-> Project <-> Directory <-> Allowed Targets).
+
+  fbm deploy --only <targets> [--dir <path>] [--dry-run] [--json]
       Executes guarded deploy using isolated DPAPI Service Account + Native OS confirmation popup.
 
-  fbm vault import --file <service-account.json> [--label "Client B"] [--json]
-  fbm vault list [--json]
-  fbm vault remove --id <keyId> [--json]
-      Manages Service Account credentials encrypted with Windows DPAPI (or AES-256-GCM on Unix).
-
-  fbm register --dir <path> --client "Name" --project <id> --vault-key <keyId> [--allowed-targets functions,firestore:rules]
   fbm quarantine --dir <path> [--notes "Obsolete backup"]
-  fbm unregister --dir <path>
-  fbm list [--json]
   fbm scan [--root <path>] [--json]
-  fbm clean-traps --path <rawPath> [--json]
+  fbm list [--json]
   fbm audit [--limit 25] [--json]
 """);
     }

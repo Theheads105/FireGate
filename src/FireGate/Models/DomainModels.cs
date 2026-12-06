@@ -10,6 +10,9 @@ public sealed class RegistryStore
     [JsonPropertyName("updatedAt")]
     public string? UpdatedAt { get; set; }
 
+    [JsonPropertyName("globalRequireApproval")]
+    public bool GlobalRequireApproval { get; set; } = true;
+
     [JsonPropertyName("profiles")]
     public List<ProjectProfile> Profiles { get; set; } = new();
 

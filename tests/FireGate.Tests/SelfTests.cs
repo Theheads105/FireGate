@@ -172,7 +172,7 @@ try
 
         var toolsResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
         var toolsArr = toolsResp["result"]?["tools"]?.AsArray();
-        Assert(toolsArr is not null && toolsArr.Count == 5, "MCP tools/list exposes all 5 typed tools");
+        Assert(toolsArr is not null && toolsArr.Count == 6, "MCP tools/list exposes all 6 typed tools including fbm_init_project");
 
         var hostCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
         Assert(hostCallResp["result"]?["isError"]?.GetValue<bool>() == true, "MCP fbm_safe_deploy blocks forbidden target 'hosting'");
@@ -187,6 +187,20 @@ try
     var scanJson = JsonSerializer.Serialize(new WorkspaceScanResult(), JsonDefaults.Options);
     Assert(scanJson.Contains("\"projects\":") && scanJson.Contains("\"orphanTraps\":"),
         "Control Room API DTOs serialize in camelCase (projects, orphanTraps)");
+
+    // 8. Verify 1-Step Init + JSON Drop auto-creates .firebaserc and turns immediately VERIFIED
+    var freshAppDir = Path.Combine(tempRoot, "brand-new-app");
+    var pendingProf = ProjectInitializer.InitializeWorkspace(freshAppDir, "Brand New App");
+    Assert(pendingProf.Mode == "pending_json" && File.Exists(Path.Combine(freshAppDir, "firebase.json")),
+        "ProjectInitializer scaffolds firebase.json and sets pending_json state");
+    Assert(!GateVerifier.Verify(freshAppDir).Passed,
+        "Pending JSON project cannot deploy before Service Account JSON is dropped");
+
+    ProjectInitializer.BindServiceAccountJsonToDirectory(freshAppDir, fakeSaClientB, "Brand New App");
+    Assert(File.Exists(Path.Combine(freshAppDir, ".firebaserc")),
+        "Dropping JSON automatically creates .firebaserc with extracted project_id");
+    Assert(GateVerifier.Verify(freshAppDir).Passed,
+        "After dropping JSON, brand-new folder is immediately 100% VERIFIED");
 
     Console.WriteLine($"\nAll {passed} FireGate tests passed!");
     return 0;

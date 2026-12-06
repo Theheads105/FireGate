@@ -153,6 +153,44 @@ public static class McpStdioServer
                 required: Array.Empty<string>()),
 
             BuildToolSchema(
+                name: "fbm_init_project",
+                description: "Initializes a new or existing local folder as a FireGate-managed Firebase project (creates minimal firebase.json / .gitignore if absent and adds it to the FireGate desktop app in 'Waiting for JSON' state so the user can drop the Service Account .json onto it).",
+                properties: new JsonObject
+                {
+                    ["directory"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["description"] = "Absolute path to the project directory (created if it does not exist)."
+                    },
+                    ["clientName"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["description"] = "Human-friendly project or client name."
+                    },
+                    ["enableHosting"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "Whether this project uses Firebase Hosting (default true)."
+                    },
+                    ["enableDatabaseRules"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "Whether this project uses Firestore / Storage security rules (default true)."
+                    },
+                    ["enableFunctions"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "Whether this project uses Cloud Functions (default false)."
+                    },
+                    ["publicDir"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["description"] = "Hosting public directory relative path, e.g. 'public' or 'dist' (default 'public')."
+                    }
+                },
+                required: new[] { "directory" }),
+
+            BuildToolSchema(
                 name: "fbm_safe_deploy",
                 description: "Executes a guarded Firebase deployment ONLY if 3-way verification and allowed_targets policy pass, and holds until the human approves the native OS confirmation dialog.",
                 properties: new JsonObject
@@ -217,6 +255,21 @@ public static class McpStdioServer
                 var scan = ProjectScanner.Scan(roots);
                 var json = JsonSerializer.Serialize(scan, JsonDefaults.IndentedOptions);
                 return ToolResult(idNode, json, isError: false);
+            }
+
+            case "fbm_init_project":
+            {
+                var name = args["clientName"]?.GetValue<string>();
+                var hosting = args["enableHosting"]?.GetValue<bool>() ?? true;
+                var dbRules = args["enableDatabaseRules"]?.GetValue<bool>() ?? true;
+                var functions = args["enableFunctions"]?.GetValue<bool>() ?? false;
+                var pubDir = args["publicDir"]?.GetValue<string>() ?? "public";
+
+                var prof = ProjectInitializer.InitializeWorkspace(dir, name, hosting, dbRules, functions, pubDir);
+                var msg = $"Initialized FireGate workspace '{prof.ClientName}' at {prof.Directory} (status: {prof.Mode}). " +
+                          "Tell the user they can now drop the Firebase Service Account .json file onto this project row inside FireGate.";
+                var payload = msg + "\n\n" + JsonSerializer.Serialize(prof, JsonDefaults.IndentedOptions);
+                return ToolResult(idNode, payload, isError: false);
             }
 
             case "fbm_safe_deploy":

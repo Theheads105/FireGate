@@ -37,14 +37,26 @@ jobs:
         include:
           - os: windows-latest
             rid: win-x64
+            guiFlag: "true"
+            asmName: FireGate
             artifact: FireGate-win-x64.exe
+            ext: .exe
+          - os: windows-latest
+            rid: win-x64
+            guiFlag: "false"
+            asmName: fbm
+            artifact: fbm-win-x64.exe
             ext: .exe
           - os: macos-latest
             rid: osx-arm64
+            guiFlag: "false"
+            asmName: firegate
             artifact: firegate-osx-arm64
             ext: ""
           - os: ubuntu-latest
             rid: linux-x64
+            guiFlag: "false"
+            asmName: firegate
             artifact: firegate-linux-x64
             ext: ""
     steps:
@@ -55,11 +67,11 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Publish single-file self-contained binary
         run: |
-          dotnet publish src/FireGate/FireGate.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -o ./dist
+          dotnet publish src/FireGate/FireGate.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:IsWindowsGui=${{ matrix.guiFlag }} -p:AssemblyName=${{ matrix.asmName }} -p:PublishSingleFile=true -o ./dist
       - name: Rename artifact
         shell: bash
         run: |
-          cp "./dist/FireGate${{ matrix.ext }}" "./dist/${{ matrix.artifact }}"
+          cp "./dist/${{ matrix.asmName }}${{ matrix.ext }}" "./dist/${{ matrix.artifact }}"
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:

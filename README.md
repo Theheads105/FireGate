@@ -92,16 +92,15 @@ chmod +x scripts/install-unix.sh
 
 ## Quick start
 
-1. **Open the local Control Room**:
-   ```powershell
-   fbm ui
-   ```
-2. **Import a Firebase Service Account key**:
-   - Follow the step-by-step [Service Account Guide (EN / IT)](./docs/SERVICE_ACCOUNT_GUIDE.md) to create a least-privilege deploy Service Account or download a `.json` key from an existing one.
-   - Click **+ Carica Service Account (.json)** in FireGate. Once imported into the DPAPI vault, delete the downloaded `.json` file.
-3. **Authorize your project directory & lock `allowedTargets`**:
-   - Pick your project folder in the dashboard, bind its Vault key, and check only the targets allowed for that folder (for example `functions` and `firestore:rules`, leaving `hosting` unchecked).
-   - Mark archived or `_OLD` folders as **Quarantined** so nobody can ever deploy from them.
+1. **Open the native FireGate Desktop window** (on Windows, double-click `FireGate.exe` or run `fbm ui`. No browser tab or terminal window is needed, and it stays quietly in your System Tray):
+   - **White rows** = folders discovered or newly initialized by you / your AI agent (*Waiting for `.json`*).
+   - **Green rows** = protected with a DPAPI-encrypted Service Account key and ready to deploy.
+   - **Amber rows** = archived / `_OLD` folders permanently blocked from deploying.
+2. **Initialize a new project (optional)**:
+   - Click **`+ Nuovo Progetto`** in FireGate, or let your AI agent call `fbm_init_project` (`fbm init`). The project immediately appears in FireGate as a White row.
+3. **Drop the Firebase `.json` file onto the row — done**:
+   - Once the project exists on Firebase, follow the [Service Account Guide (EN / IT)](./docs/SERVICE_ACCOUNT_GUIDE.md) (or click **Guida JSON** inside FireGate) to download its `.json` key.
+   - **Drag and drop the `.json` file directly onto the project row** (or click the row to pick it). FireGate encrypts the key via Windows DPAPI, extracts `project_id` automatically, creates/aligns `.firebaserc`, lets you toggle **Website / Database Rules / Cloud Functions**, and turns the row **Green**. Delete the downloaded `.json` file.
 4. **Optional total lockdown**: run `firebase logout` globally once. From now on, raw `firebase deploy` in any terminal has no credentials, and only FireGate can authenticate verified runs.
 
 ---
@@ -116,7 +115,7 @@ Add FireGate to your agent's `mcp_config.json` (Antigravity, Cursor, Claude Desk
 {
   "mcpServers": {
     "firegate": {
-      "command": "C:\\Users\\<you>\\.firegate\\bin\\FireGate.exe",
+      "command": "C:\\Users\\<you>\\.firegate\\bin\\fbm.exe",
       "args": ["mcp"]
     }
   }
@@ -124,6 +123,7 @@ Add FireGate to your agent's `mcp_config.json` (Antigravity, Cursor, Claude Desk
 ```
 
 Exposed MCP tools:
+- `fbm_init_project`: scaffolds a new Firebase workspace folder and adds it live to the FireGate Desktop app in *"Waiting for JSON"* state.
 - `fbm_get_active_project`: returns detected project, bound identity, `allowedTargets`, and verification report.
 - `fbm_verify_context`: validates the 3-way match and target policy without deploying.
 - `fbm_list_profiles`: lists registered folders and target policies (never exposes keys).
@@ -182,10 +182,10 @@ Pass `--json` to any CLI command for structured machine-readable output.
 
 **FireGate** nasce per risolvere un problema concreto: lavorare su più progetti Firebase di clienti diversi dallo stesso PC (magari con l'aiuto di agenti AI come Codex, Antigravity o VS Code) senza dover fare `logout/login` continuo e senza rischiare di pubblicare il sito del Cliente A sul progetto del Cliente B.
 
-1. Avvia `FireGate.exe` (doppio clic o `fbm ui` da terminale).
-2. Carica per ciascun progetto il file `.json` del Service Account (vedi la [Guida passo-passo ai Service Account](./docs/SERVICE_ACCOUNT_GUIDE.md#guida-in-italiano-come-scaricare-o-creare-il-file-json-su-firebase)): viene cifrato subito tramite **Windows DPAPI** dentro `~/.firegate/vault.json` e puoi cestinare il file in chiaro.
-3. Spunta per ogni cartella solo gli **`allowedTargets`** ammessi (es. `functions` e `firestore:rules`, lasciando spento `hosting` per evitare disastri sul sito in produzione) e metti in **Quarantena** le vecchie copie `_OLD`.
-4. Collega il server MCP (`FireGate.exe mcp`) e la Skill `SKILL.md`: ogni tentativo di deploy fuori regola viene bloccato a monte, e quelli conformi ti chiedono comunque il via libera tramite finestra nativa di Windows in primo piano.
+1. Avvia **`FireGate.exe`** (vera finestra nativa Windows con icona nella System Tray vicino all'orologio, niente terminale nero aperto).
+2. Puoi creare un nuovo progetto col bottone **`+ Nuovo Progetto`** oppure lasciarlo inizializzare dal tuo agente AI (`fbm_init_project`): la riga spunta in automatico in **Bianco (In attesa di JSON)**.
+3. Appena il progetto è pronto su Firebase, **trascina semplicemente il file `.json` sulla riga** (vedi la [Guida passo-passo ai Service Account](./docs/SERVICE_ACCOUNT_GUIDE.md#guida-in-italiano-come-scaricare-o-creare-il-file-json-su-firebase)): FireGate cifra subito la chiave con **Windows DPAPI**, legge da solo l'ID del progetto, crea `.firebaserc` in automatico e colora la riga di **Verdino (Protetta)**.
+4. Scegli con 3 spunte umane cosa può pubblicare (*Sito Web*, *Database*, *Functions*) e blocca in un clic le vecchie cartelle `_OLD`.
 
 ---
 

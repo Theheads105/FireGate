@@ -260,6 +260,19 @@ public static class GateVerifier
                 Remediation = "Apri 'fbm ui' per caricare il Service Account del progetto e definire gli allowed_targets."
             });
         }
+        else if (profile.Mode == "pending_json")
+        {
+            report.CrossCheck.Ok = false;
+            report.AccountCheck.Ok = false;
+            report.AuthenticatedIdentity = "IN ATTESA DI FILE JSON FIREBASE";
+            report.Anomalies.Add(new VerificationAnomaly
+            {
+                Code = "PENDING_SERVICE_ACCOUNT_JSON",
+                Check = "account",
+                Message = $"Il progetto '{profile.ClientName}' è inizializzato ma manca ancora il file .json di Firebase.",
+                Remediation = "Apri FireGate.exe e clicca sulla riga del progetto (o trascinaci sopra il file .json scaricato da Firebase)."
+            });
+        }
         else if (profile.Mode == "quarantined")
         {
             report.CrossCheck.Ok = false;

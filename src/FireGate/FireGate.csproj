@@ -1,17 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
-    <AssemblyName>FireGate</AssemblyName>
+    <IsWindowsGui Condition="'$(IsWindowsGui)' == ''">false</IsWindowsGui>
+    <OutputType Condition="'$(IsWindowsGui)' == 'true'">WinExe</OutputType>
+    <OutputType Condition="'$(IsWindowsGui)' != 'true'">Exe</OutputType>
+    <TargetFramework Condition="'$(IsWindowsGui)' == 'true'">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(IsWindowsGui)' != 'true' and '$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <UseWindowsForms Condition="'$(IsWindowsGui)' == 'true'">true</UseWindowsForms>
+    <DefineConstants Condition="'$(IsWindowsGui)' == 'true'">$(DefineConstants);WINDOWS_GUI</DefineConstants>
+    <AssemblyName Condition="'$(AssemblyName)' == ''">FireGate</AssemblyName>
     <RootNamespace>FireGate</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Roberto (Theheads105)</Authors>
-    <Description>Local cryptographic safety gate, DPAPI Service Account vault, and MCP server for Firebase deployments.</Description>
+    <Description>Native Windows Desktop &amp; System Tray Firebase Safety Gate, DPAPI Service Account Vault, and MCP Server.</Description>
     <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon Condition="$([MSBuild]::IsOSPlatform('Windows'))">..\..\assets\firegate.ico</ApplicationIcon>
