@@ -30,18 +30,18 @@ Quando anche uno solo dei controlli fallisce, FireGate™ interrompe l'esecuzion
 
 ## 02. Architettura: come gestisce account, OAuth e progetti
 
-L'architettura di FireGate™ ruota attorno a un singolo eseguibile nativo (`FireGate.exe`, richiamabile anche tramite l'alias `fbm`) che opera in tre vesti: **Pannello Web Locale**, **Wrapper CLI** e **Server MCP (Model Context Protocol)**.
+L'architettura di FireGate™ (v2.0) si divide in due eseguibili nativi gemelli privi di dipendenze esterne: **`FireGate.exe`** (vera applicazione Desktop Windows e System Tray senza console nera) e **`fbm.exe`** (motore veloce da terminale, **Server MCP** su `stdio` e intercettore Hook).
 
 ```mermaid
 flowchart TD
-    Human["Sviluppatore Umano (Terminale / Browser)"]
+    Human["Sviluppatore Umano (Desktop / System Tray)"]
     AI["Agenti AI (Antigravity, Codex, Cursor, VS Code)"]
 
     subgraph Entrypoints["Canali di Ingresso"]
-        UI["Control Room Locale (127.0.0.1:4747)"]
-        CLI["CLI Wrapper (fbm verify / fbm deploy)"]
-        MCP["Server MCP stdio (JSON-RPC 2.0)"]
-        Hook["PreToolUse Hook (Intercettore Shell)"]
+        UI["App Desktop Nativa Windows + System Tray (FireGate.exe)"]
+        CLI["CLI Wrapper (fbm init / fbm verify / fbm deploy)"]
+        MCP["Server MCP stdio (fbm.exe mcp - 6 Tool)"]
+        Hook["PreToolUse Hook (fbm.exe hook-antigravity)"]
     end
 
     subgraph Core["Motore FireGate.exe"]
@@ -107,7 +107,7 @@ sequenceDiagram
 ```
 
 ### Le tre fasi operative
-1. **Setup iniziale e "Grande Logout":** per ogni progetto si carica una sola volta il file `.json` del Service Account nel pannello `fbm ui` e si cancellano i file scaricati. Una volta censiti i progetti, si lancia `firebase logout` globale nel terminale: da quel momento in poi, il computer non possiede più credenziali Firebase libere.
+1. **Setup iniziale, Drag & Drop e "Grande Logout":** per ogni progetto esistente (o inizializzato da un agente AI tramite `fbm_init_project`) basta trascinare il file `.json` del Service Account direttamente sulla riga corrispondente nella finestra nativa di `FireGate.exe` e cancellare il file scaricato. FireGate™ legge il `project_id`, allinea `.firebaserc` e cifra la chiave. Una volta censiti i progetti, si lancia `firebase logout` globale nel terminale: da quel momento in poi, il computer non possiede più credenziali Firebase libere.
 2. **Cambio progetto a costo zero:** spostandosi dalla cartella del Cliente A alla cartella del Cliente B non serve alcun comando di login o switch. FireGate™ riconosce la cartella canonica e seleziona automaticamente la chiave cifrata corrispondente.
 3. **Verifica e pubblicazione:** prima di ogni rilascio, `fbm verify` (o il tool MCP `fbm_verify_context`) espone lo stato dei semafori. Solo `fbm deploy` (o `fbm_safe_deploy`) può materializzare per pochi secondi la credenziale necessaria.
 
