@@ -2,9 +2,12 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Text;
+using System.Text.Json;
 using System.Windows.Forms;
 using FireGate.Core;
 using FireGate.Models;
+using FireGate.Security;
 
 namespace FireGate.Gui;
 
@@ -26,7 +29,9 @@ public sealed class MainForm : Form
     private WorkspaceScanResult? _lastScan;
     private bool _allowRealExit;
     private bool _shownTrayHint;
+    private bool _handlingApproval;
     private System.Windows.Forms.Timer? _debounceTimer;
+    private readonly System.Windows.Forms.Timer _approvalTimer;
 
     public MainForm(bool startMinimizedToTray = false)
     {
@@ -263,6 +268,12 @@ public sealed class MainForm : Form
         _watcher.Changed += OnExternalDataChanged;
         _watcher.Created += OnExternalDataChanged;
 
+        // --- HEARTBEAT & IPC DEPLOY APPROVAL QUEUE ---
+        WriteHeartbeat();
+        _approvalTimer = new System.Windows.Forms.Timer { Interval = 350 };
+        _approvalTimer.Tick += (_, _) => PollDeployApprovals();
+        _approvalTimer.Start();
+
         ReloadProjects();
 
         if (startMinimizedToTray)
@@ -306,9 +317,63 @@ public sealed class MainForm : Form
             }
             return;
         }
+        _approvalTimer.Stop();
+        _approvalTimer.Dispose();
+        try { File.Delete(NativeConfirmation.GetGuiHeartbeatPath()); } catch { }
         _watcher.Dispose();
         _trayIcon.Dispose();
         base.OnFormClosing(e);
+    }
+
+    private static void WriteHeartbeat()
+    {
+        try
+        {
+            var hb = NativeConfirmation.GetGuiHeartbeatPath();
+            var dir = Path.GetDirectoryName(hb)!;
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(hb, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(), Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    private void PollDeployApprovals()
+    {
+        WriteHeartbeat();
+        if (_handlingApproval) return;
+
+        try
+        {
+            var dir = NativeConfirmation.GetApprovalsDir();
+            var files = Directory.GetFiles(dir, "req-*.json");
+            if (files.Length == 0) return;
+
+            _handlingApproval = true;
+            foreach (var reqFile in files.OrderBy(f => f))
+            {
+                try
+                {
+                    var raw = File.ReadAllText(reqFile, Encoding.UTF8);
+                    var req = JsonSerializer.Deserialize<ApprovalIpcRequest>(raw, JsonDefaults.Options);
+                    File.Delete(reqFile);
+                    if (req is null) continue;
+
+                    var approved = InfoDialogs.ShowDeployApprovalDialog(req);
+                    var respTmp = Path.Combine(dir, $"resp-{req.Id}.tmp");
+                    var respFile = Path.Combine(dir, $"resp-{req.Id}.json");
+                    var respJson = JsonSerializer.Serialize(new ApprovalIpcResponse { Id = req.Id, Approved = approved }, JsonDefaults.Options);
+                    File.WriteAllText(respTmp, respJson, Encoding.UTF8);
+                    File.Move(respTmp, respFile, overwrite: true);
+                }
+                catch { }
+            }
+            ReloadProjects();
+        }
+        catch { }
+        finally
+        {
+            _handlingApproval = false;
+        }
     }
 
     private void RestoreFromTray()

@@ -1,8 +1,10 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
 using System.Drawing;
+using System.Media;
 using System.Windows.Forms;
 using FireGate.Core;
+using FireGate.Security;
 
 namespace FireGate.Gui;
 
@@ -135,6 +137,127 @@ internal sealed class NewProjectDialog : Form
 
 internal static class InfoDialogs
 {
+    public static bool ShowDeployApprovalDialog(ApprovalIpcRequest req)
+    {
+        SystemSounds.Exclamation.Play();
+
+        using var f = new Form
+        {
+            Text = "FireGate™ — Richiesta Autorizzazione Deploy",
+            Icon = GraphicsHelpers.LoadEmbeddedAppIcon(),
+            Size = new Size(560, 355),
+            StartPosition = FormStartPosition.CenterScreen,
+            BackColor = UiPalette.WindowBg,
+            Font = new Font("Segoe UI", 9.5f),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            TopMost = true,
+            ShowInTaskbar = true
+        };
+
+        var banner = new RoundedPanel
+        {
+            Location = new Point(16, 14),
+            Size = new Size(512, 62),
+            FillColor = UiPalette.HeaderDark,
+            BorderColor = UiPalette.HeaderDark,
+            CornerRadius = 10
+        };
+
+        var pic = new PictureBox
+        {
+            Location = new Point(12, 9),
+            Size = new Size(44, 44),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Color.Transparent,
+            Image = GraphicsHelpers.LoadEmbeddedLogoPng()
+        };
+
+        var lblHead = new Label
+        {
+            Text = "CONFERMA PRE-OPERATIVA DI DEPLOY",
+            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+            ForeColor = UiPalette.CyanAccent,
+            BackColor = Color.Transparent,
+            Location = new Point(66, 10),
+            AutoSize = true
+        };
+
+        var lblActor = new Label
+        {
+            Text = $"Richiesto da: {req.Actor.ToUpperInvariant()}  •  Controllo sicurezza superato",
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = Color.FromArgb(186, 198, 216),
+            BackColor = Color.Transparent,
+            Location = new Point(67, 34),
+            AutoSize = true
+        };
+        banner.Controls.AddRange(new Control[] { pic, lblHead, lblActor });
+
+        var detailsCard = new RoundedPanel
+        {
+            Location = new Point(16, 86),
+            Size = new Size(512, 162),
+            FillColor = Color.White,
+            BorderColor = UiPalette.CardGreenBorder,
+            BorderWidth = 1.5f,
+            CornerRadius = 10
+        };
+
+        var targetsStr = req.Targets.Count > 0 ? string.Join(", ", req.Targets) : "Tutti i servizi";
+        var lblDetails = new Label
+        {
+            Location = new Point(16, 14),
+            Size = new Size(480, 134),
+            BackColor = Color.White,
+            ForeColor = UiPalette.TextPrimary,
+            Font = new Font("Segoe UI", 10f),
+            Text =
+                $"Cliente / Nome :  {req.ClientName}\n" +
+                $"Progetto Cloud :  {req.ProjectId}\n" +
+                $"Bersaglio      :  --only {targetsStr}\n" +
+                $"Cartella Locale:  {req.Directory}\n" +
+                $"Chiave Vault   :  {req.Identity}"
+        };
+        detailsCard.Controls.Add(lblDetails);
+
+        var approved = false;
+
+        var btnReject = new PillButton
+        {
+            Text = "Blocca Deploy",
+            Location = new Point(196, 262),
+            Size = new Size(154, 42),
+            FillColor = Color.FromArgb(220, 38, 38),
+            HoverColor = Color.FromArgb(185, 28, 28)
+        };
+        btnReject.Click += (_, _) => { approved = false; f.Close(); };
+
+        var btnApprove = new PillButton
+        {
+            Text = "Approva e Pubblica",
+            Location = new Point(360, 262),
+            Size = new Size(168, 42),
+            FillColor = UiPalette.GreenBtn,
+            HoverColor = Color.FromArgb(21, 128, 61)
+        };
+        btnApprove.Click += (_, _) => { approved = true; f.Close(); };
+
+        f.Controls.AddRange(new Control[] { banner, detailsCard, btnReject, btnApprove });
+        f.CancelButton = btnReject;
+        f.Shown += (_, _) =>
+        {
+            f.TopMost = true;
+            f.Activate();
+            f.BringToFront();
+            btnReject.Focus(); // Default focus on Block for safety!
+        };
+
+        f.ShowDialog();
+        return approved;
+    }
+
     public static void ShowJsonGuideDialog(IWin32Window owner)
     {
         using var f = new Form
