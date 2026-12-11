@@ -69,6 +69,75 @@ public static class NativeConfirmation
         }
     }
 
+    public static bool RequestPolicyChangeApproval(
+        string actor,
+        string operationSummary,
+        string directory,
+        string details)
+    {
+        var message =
+            $"RICHIESTA MODIFICA POLICY DI SICUREZZA ({actor.ToUpperInvariant()})\n\n" +
+            $"Operazione: {operationSummary}\n" +
+            $"Directory:  {directory}\n" +
+            $"Dettagli:   {details}\n\n" +
+            $"Confermi questa modifica alle regole di protezione FireGate?";
+
+        var title = "FireGate™ · Modifica Regole di Sicurezza";
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (IsDesktopGuiAlive())
+            {
+                var guiRes = TryRequestViaRunningGui(
+                    actor: $"{actor} ({operationSummary})",
+                    clientName: Path.GetFileName(directory),
+                    projectId: operationSummary,
+                    identity: details,
+                    directory: directory,
+                    targets: new[] { operationSummary });
+                if (guiRes.HasValue) return guiRes.Value;
+            }
+
+            var flags = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST | MB_SERVICE_NOTIFICATION;
+            return MessageBoxW(IntPtr.Zero, message, title, flags) == IDYES;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var escaped = message.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            var script = $"display dialog \"{escaped}\" with title \"{title}\" buttons {{\"Blocca\", \"Autorizza\"}} default button \"Blocca\" with icon caution";
+            var psi = new ProcessStartInfo("osascript") { UseShellExecute = false, RedirectStandardOutput = true };
+            psi.ArgumentList.Add("-e");
+            psi.ArgumentList.Add(script);
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            var outText = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            return p.ExitCode == 0 && outText.Contains("Autorizza", StringComparison.Ordinal);
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("zenity") { UseShellExecute = false };
+                psi.ArgumentList.Add("--question");
+                psi.ArgumentList.Add($"--title={title}");
+                psi.ArgumentList.Add($"--text={message}");
+                using var p = Process.Start(psi);
+                if (p is null) return false;
+                p.WaitForExit();
+                return p.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     public static bool RequestDeployApproval(
         string actor,
         string clientName,

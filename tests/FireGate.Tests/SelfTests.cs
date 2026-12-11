@@ -163,8 +163,10 @@ try
         mcpProc.StandardInput.WriteLine("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""");
         var req3 = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 3, method = "tools/call", @params = new { name = "fbm_safe_deploy", arguments = new { directory = projDir, target = "hosting", dryRun = true } } });
         var req4 = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 4, method = "tools/call", @params = new { name = "fbm_safe_deploy", arguments = new { directory = projDir, target = "functions", dryRun = true } } });
+        var req5 = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 5, method = "tools/call", @params = new { name = "fbm_read_audit_log", arguments = new { limit = 5 } } });
         mcpProc.StandardInput.WriteLine(req3);
         mcpProc.StandardInput.WriteLine(req4);
+        mcpProc.StandardInput.WriteLine(req5);
         mcpProc.StandardInput.Close();
 
         var initResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
@@ -172,13 +174,20 @@ try
 
         var toolsResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
         var toolsArr = toolsResp["result"]?["tools"]?.AsArray();
-        Assert(toolsArr is not null && toolsArr.Count == 6, "MCP tools/list exposes all 6 typed tools including fbm_init_project");
+        Assert(toolsArr is not null && toolsArr.Count == 10, "MCP tools/list exposes all 10 lifecycle tools");
+        Assert(toolsArr!.All(t => t?["annotations"] is not null && t?["outputSchema"] is not null && t?["title"] is not null),
+            "Every MCP tool declares annotations, outputSchema, and title for TDQS v1.2");
 
         var hostCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
         Assert(hostCallResp["result"]?["isError"]?.GetValue<bool>() == true, "MCP fbm_safe_deploy blocks forbidden target 'hosting'");
 
         var fnCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
-        Assert(fnCallResp["result"]?["isError"]?.GetValue<bool>() == false, "MCP fbm_safe_deploy allows permitted target 'functions' (dryRun)");
+        Assert(fnCallResp["result"]?["isError"]?.GetValue<bool>() == false && fnCallResp["result"]?["structuredContent"] is not null,
+            "MCP fbm_safe_deploy allows permitted target 'functions' (dryRun) and returns structuredContent");
+
+        var auditCallResp = JsonNode.Parse(mcpProc.StandardOutput.ReadLine()!)!;
+        Assert(auditCallResp["result"]?["isError"]?.GetValue<bool>() == false && auditCallResp["result"]?["structuredContent"]?["entries"] is not null,
+            "MCP fbm_read_audit_log returns structured forensic audit entries");
 
         mcpProc.WaitForExit(5000);
     }

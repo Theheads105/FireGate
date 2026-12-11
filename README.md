@@ -133,13 +133,17 @@ Add FireGate to your agent's `mcp_config.json` (Antigravity, Cursor, Claude Desk
 }
 ```
 
-Exposed MCP tools:
+Exposed MCP tools (10 typed tools with MCP `annotations` and `outputSchema`):
 - `fbm_init_project`: scaffolds a new Firebase workspace folder and adds it live to the FireGate Desktop app in *"Waiting for JSON"* state.
-- `fbm_get_active_project`: returns detected project, bound identity, `allowedTargets`, and verification report.
-- `fbm_verify_context`: validates the 3-way match and target policy without deploying.
-- `fbm_list_profiles`: lists registered folders and target policies (never exposes keys).
-- `fbm_scan_workspace`: scans a folder tree for Firebase projects, split-brain states, and orphan parent traps.
+- `fbm_get_active_project`: reads detected project, bound identity metadata, `allowedTargets`, and quarantine status for one folder.
+- `fbm_verify_context`: validates the 4-point match and target policy without deploying or opening popups.
+- `fbm_list_profiles`: lists all registered folders and target policies across the machine (redacting secret keys).
+- `fbm_scan_workspace`: recursively scans a directory tree for Firebase projects, split-brain states, and orphan parent traps.
+- `fbm_set_target_policy`: updates a profile's `allowedTargets` whitelist (requires native OS human confirmation when widening permissions).
+- `fbm_set_quarantine`: locks an obsolete `_OLD` folder into permanent quarantine, or lifts quarantine after native OS human confirmation.
+- `fbm_remove_profile`: unlinks a folder from FireGate's registry after native OS human confirmation.
 - `fbm_safe_deploy`: enforces `allowedTargets`, pauses for your native OS confirmation click, and runs the isolated deploy.
+- `fbm_read_audit_log`: reads recent timestamped deployment, block, and policy events from `audit.jsonl`.
 
 ### 2. Agent Skill (`SKILL.md`)
 
