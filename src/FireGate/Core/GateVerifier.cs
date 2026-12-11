@@ -7,8 +7,7 @@ namespace FireGate.Core;
 
 public static class GateVerifier
 {
-    public const string OfficialSuspensionQuote =
-        "«Il deploy è stato sospeso per evitare che il programmatore pubblichi nuovamente nel posto sbagliato.»";
+    public static string OfficialSuspensionQuote => I18n.T("official_quote");
 
     /// <summary>
     /// Runs all mandatory checks:
@@ -384,7 +383,7 @@ public static class GateVerifier
 
         report.Status = report.Passed ? "VERIFIED" : "SUSPENDED";
         report.OfficialMessage = report.Passed
-            ? "Ambiente verificato. Identità, progetto, directory e policy target coincidono."
+            ? I18n.T("verified_msg")
             : OfficialSuspensionQuote;
 
         return report;
@@ -423,27 +422,26 @@ public static class GateVerifier
         if (!r.Passed)
         {
             sb.AppendLine(bar);
-            sb.AppendLine("VERIFICA PRE-OPERATIVA");
-            sb.AppendLine("Anomalia");
+            sb.AppendLine(I18n.T("rep_header_fail"));
             sb.AppendLine();
-            sb.AppendLine("ACCOUNT AUTENTICATO");
+            sb.AppendLine(I18n.T("rep_lbl_account"));
             sb.AppendLine($"  {r.AuthenticatedIdentity}");
             sb.AppendLine();
-            sb.AppendLine("PROGETTO SELEZIONATO");
-            sb.AppendLine($"  {r.SelectedProject ?? "NESSUN PROGETTO RILEVATO"}");
+            sb.AppendLine(I18n.T("rep_lbl_project"));
+            sb.AppendLine($"  {r.SelectedProject ?? "NONE"}");
             if (r.Profile?.ProjectId is not null && r.Profile.Mode == "authorized")
-                sb.AppendLine($"  (Atteso per {r.Profile.ClientName}: {r.Profile.ProjectId})");
+                sb.AppendLine($"  (Expected for {r.Profile.ClientName}: {r.Profile.ProjectId})");
             sb.AppendLine();
-            sb.AppendLine("DIRECTORY LOCALE");
+            sb.AppendLine(I18n.T("rep_lbl_dir"));
             sb.AppendLine($"  {r.Directory}");
             if (r.PublishTargetsSummary.Count > 0)
-                sb.AppendLine($"  Bersagli rilevati: {string.Join(" | ", r.PublishTargetsSummary)}");
+                sb.AppendLine($"  Targets: {string.Join(" | ", r.PublishTargetsSummary)}");
             if (r.AllowedTargets.Count > 0)
-                sb.AppendLine($"  Target consentiti: [{string.Join(", ", r.AllowedTargets)}]");
+                sb.AppendLine($"  Allowed: [{string.Join(", ", r.AllowedTargets)}]");
             sb.AppendLine();
-            sb.AppendLine("CORRISPONDENZA NON VERIFICATA");
+            sb.AppendLine(I18n.T("rep_unverified"));
             sb.AppendLine();
-            sb.AppendLine("Operazione sospesa. Prima di procedere, verificare l'identità dell'ambiente.");
+            sb.AppendLine(I18n.T("rep_suspended_desc"));
             sb.AppendLine();
             sb.AppendLine(OfficialSuspensionQuote);
             sb.AppendLine(thin);
@@ -465,7 +463,7 @@ public static class GateVerifier
         }
 
         sb.AppendLine(bar);
-        sb.AppendLine("VERIFICA PRE-OPERATIVA: CONFORME [OK]");
+        sb.AppendLine(I18n.T("rep_header_ok"));
         sb.AppendLine(thin);
         sb.AppendLine($"  1. Identità         : [OK] {r.AuthenticatedIdentity}");
         sb.AppendLine($"  2. Progetto Firebase: [OK] {r.SelectedProject} ({r.Profile?.ClientName})");

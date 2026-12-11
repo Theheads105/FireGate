@@ -34,6 +34,7 @@ FireGate places a local hardware-backed checkpoint in front of Firebase CLI:
   3. **Local directory**: do the build folders and rule files declared in `firebase.json` exist, and is the folder free from permanent quarantine?
   4. **Target policy (`allowedTargets`)**: is the requested `--only` target explicitly permitted? Profiles restricted to `["functions", "firestore:rules"]` automatically block `--only hosting` and wildcard deploys without `--only`.
 - **Out-of-band native OS confirmation popup**: while an MCP or CLI deploy call waits, FireGate opens a top-most native approval dialog directly on your interactive desktop (via the System Tray GUI or `csrss.exe` `MB_SERVICE_NOTIFICATION` on Windows, `osascript` on macOS, `zenity` on Linux) with default focus on **Block / No**. Terminal agents cannot click it on your behalf.
+- **Multi-language UI & CLI (8 built-in languages + custom JSON packs)**: auto-detects your OS language on first run and lets you switch live between **English**, **Italiano**, **Español**, **Français**, **Deutsch**, **Português**, **日本語**, and **简体中文** (plus custom `~/.firegate/lang/<code>.json` language packs).
 
 ---
 

@@ -2,6 +2,11 @@
 
 All notable changes to **FireGate** are documented in this file.
 
+## [2.2.0] - 2026-12-11
+
+### Added
+- **Multi-language internationalization (`I18n`)**: built-in live language selector in the Windows Desktop UI and `fbm lang <code>` CLI command supporting 8 languages (`en`, `it`, `es`, `fr`, `de`, `pt`, `ja`, `zh`) with automatic OS UI culture detection and extensible `~/.firegate/lang/*.json` custom language packs.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added

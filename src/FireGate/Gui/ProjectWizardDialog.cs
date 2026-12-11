@@ -1,5 +1,4 @@
 #if WINDOWS_GUI
-using System.Diagnostics;
 using System.Drawing;
 using System.Text;
 using System.Text.Json;
@@ -11,7 +10,7 @@ using FireGate.Security;
 namespace FireGate.Gui;
 
 /// <summary>
-/// Clean, dead-simple Wizard opened when clicking a project row (or dropping a .json file onto it).
+/// Clean, fully localized Wizard opened when clicking a project row (or dropping a .json file onto it).
 /// </summary>
 internal sealed class ProjectWizardDialog : Form
 {
@@ -33,7 +32,7 @@ internal sealed class ProjectWizardDialog : Form
         var p = item.Report.Profile;
         var local = FirebaseInspector.InspectDirectory(item.Directory);
 
-        Text = $"Configurazione Progetto — {Path.GetFileName(item.Directory)}";
+        Text = I18n.Tf("wiz_win_title", Path.GetFileName(item.Directory));
         Icon = GraphicsHelpers.LoadEmbeddedAppIcon();
         Size = new Size(560, 490);
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -46,7 +45,7 @@ internal sealed class ProjectWizardDialog : Form
 
         var lblTitle = new Label
         {
-            Text = p?.Mode == "authorized" ? "Progetto Protetto · Modifica Impostazioni" : "Collega File JSON di Firebase",
+            Text = p?.Mode == "authorized" ? I18n.T("wiz_head_edit") : I18n.T("wiz_head_link"),
             Font = new Font("Segoe UI Semibold", 13f),
             ForeColor = UiPalette.TextPrimary,
             Location = new Point(22, 18),
@@ -63,10 +62,9 @@ internal sealed class ProjectWizardDialog : Form
             AutoEllipsis = true
         };
 
-        // 1. Nome Progetto
         var lblNameCap = new Label
         {
-            Text = "1. Nome Progetto / Cliente:",
+            Text = I18n.T("wiz_lbl_name"),
             Font = new Font("Segoe UI Semibold", 9.5f),
             Location = new Point(22, 78),
             AutoSize = true
@@ -79,10 +77,9 @@ internal sealed class ProjectWizardDialog : Form
             Font = new Font("Segoe UI", 10f)
         };
 
-        // 2. Drop / Pick JSON Box
         var lblJsonCap = new Label
         {
-            Text = "2. File Chiave JSON di Firebase (Service Account):",
+            Text = I18n.T("wiz_lbl_json"),
             Font = new Font("Segoe UI Semibold", 9.5f),
             Location = new Point(22, 142),
             AutoSize = true
@@ -90,8 +87,8 @@ internal sealed class ProjectWizardDialog : Form
 
         var lnkHelp = new LinkLabel
         {
-            Text = "Come scarico il .json da Firebase?",
-            Location = new Point(335, 142),
+            Text = I18n.T("wiz_lnk_help"),
+            Location = new Point(345, 142),
             AutoSize = true
         };
         lnkHelp.LinkClicked += (_, _) => InfoDialogs.ShowJsonGuideDialog(this);
@@ -109,16 +106,16 @@ internal sealed class ProjectWizardDialog : Form
         _lblJsonStatus = new Label
         {
             Location = new Point(14, 12),
-            Size = new Size(325, 62),
+            Size = new Size(320, 62),
             Font = new Font("Segoe UI", 9.2f),
             ForeColor = UiPalette.TextSecondary
         };
 
         var btnPickJson = new PillButton
         {
-            Text = "Scegli file .json...",
-            Location = new Point(348, 24),
-            Size = new Size(134, 36),
+            Text = I18n.T("wiz_btn_pick"),
+            Location = new Point(342, 24),
+            Size = new Size(140, 36),
             FillColor = UiPalette.BlueBtn,
             HoverColor = Color.FromArgb(29, 78, 216)
         };
@@ -127,10 +124,9 @@ internal sealed class ProjectWizardDialog : Form
         jsonPanel.Controls.Add(_lblJsonStatus);
         jsonPanel.Controls.Add(btnPickJson);
 
-        // 3. Tre spunte umane!
         var lblTargetsCap = new Label
         {
-            Text = "3. Cosa è autorizzato a pubblicare questo progetto?",
+            Text = I18n.T("wiz_lbl_targets"),
             Font = new Font("Segoe UI Semibold", 9.5f),
             Location = new Point(22, 266),
             AutoSize = true
@@ -139,37 +135,35 @@ internal sealed class ProjectWizardDialog : Form
         var existingTargets = p?.AllowedTargets is { Count: > 0 }
             ? p.AllowedTargets
             : ProjectInitializer.InferSmartTargetsFromLocal(local);
-
         var allowsAll = existingTargets.Contains("*");
 
         _chkHosting = new CheckBox
         {
-            Text = "Sito Web (Firebase Hosting)",
+            Text = I18n.T("wiz_chk_hosting"),
             Location = new Point(28, 294),
             AutoSize = true,
             Checked = allowsAll || existingTargets.Any(t => t.StartsWith("hosting"))
         };
         _chkDatabase = new CheckBox
         {
-            Text = "Database e Regole di Sicurezza (Firestore / Storage)",
+            Text = I18n.T("wiz_chk_db"),
             Location = new Point(28, 322),
             AutoSize = true,
             Checked = allowsAll || existingTargets.Any(t => t.StartsWith("firestore") || t == "storage" || t == "database")
         };
         _chkFunctions = new CheckBox
         {
-            Text = "Codice Backend (Cloud Functions)",
+            Text = I18n.T("wiz_chk_fn"),
             Location = new Point(28, 350),
             AutoSize = true,
             Checked = allowsAll || existingTargets.Any(t => t.StartsWith("functions"))
         };
 
-        // Bottom Buttons
         var btnQuarantine = new PillButton
         {
-            Text = p?.Mode == "quarantined" ? "Sblocca Archivio" : "Blocca (Vecchia / _OLD)",
+            Text = p?.Mode == "quarantined" ? I18n.T("wiz_btn_unquarantine") : I18n.T("wiz_btn_quarantine"),
             Location = new Point(24, 398),
-            Size = new Size(175, 38),
+            Size = new Size(180, 38),
             FillColor = Color.White,
             HoverColor = UiPalette.CardAmberBg,
             ForeColor = UiPalette.CardAmberText,
@@ -179,9 +173,9 @@ internal sealed class ProjectWizardDialog : Form
 
         var btnCancel = new PillButton
         {
-            Text = "Annulla",
-            Location = new Point(304, 398),
-            Size = new Size(92, 38),
+            Text = I18n.T("btn_cancel"),
+            Location = new Point(296, 398),
+            Size = new Size(96, 38),
             FillColor = Color.White,
             HoverColor = Color.FromArgb(226, 232, 240),
             ForeColor = UiPalette.TextPrimary,
@@ -191,9 +185,9 @@ internal sealed class ProjectWizardDialog : Form
 
         var btnSave = new PillButton
         {
-            Text = "Salva e Attiva",
-            Location = new Point(404, 398),
-            Size = new Size(116, 38),
+            Text = I18n.T("btn_save_activate"),
+            Location = new Point(400, 398),
+            Size = new Size(120, 38),
             FillColor = UiPalette.GreenBtn,
             HoverColor = Color.FromArgb(21, 128, 61)
         };
@@ -225,7 +219,7 @@ internal sealed class ProjectWizardDialog : Form
         if (_detectedJsonProject is not null)
         {
             _lblJsonStatus.ForeColor = UiPalette.CardGreenText;
-            _lblJsonStatus.Text = $"File JSON pronto!\nProgetto rilevato: {_detectedJsonProject}\n(Dopo il salvataggio puoi cestinare il file scaricato)";
+            _lblJsonStatus.Text = I18n.Tf("wiz_json_ready", _detectedJsonProject);
             return;
         }
 
@@ -235,13 +229,13 @@ internal sealed class ProjectWizardDialog : Form
             if (meta is not null)
             {
                 _lblJsonStatus.ForeColor = UiPalette.CardGreenText;
-                _lblJsonStatus.Text = $"Chiave cifrata già attiva nel Vault DPAPI!\nProgetto: {meta.ProjectId}\n({meta.ClientEmail})";
+                _lblJsonStatus.Text = I18n.Tf("wiz_json_active", meta.ProjectId, meta.ClientEmail);
                 return;
             }
         }
 
         _lblJsonStatus.ForeColor = UiPalette.TextSecondary;
-        _lblJsonStatus.Text = "Trascina qui sopra il file .json scaricato da Firebase\noppure clicca 'Scegli file .json...' a destra.";
+        _lblJsonStatus.Text = I18n.T("wiz_json_empty");
     }
 
     private void HandleDragEnter(object? sender, DragEventArgs e)
@@ -253,22 +247,18 @@ internal sealed class ProjectWizardDialog : Form
     private void HandleDragDrop(object? sender, DragEventArgs e)
     {
         if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-        {
             LoadJsonFromPath(files[0]);
-        }
     }
 
     private void BrowseJsonFile()
     {
         using var ofd = new OpenFileDialog
         {
-            Title = "Seleziona il file JSON del Service Account Firebase",
-            Filter = "File JSON Firebase (*.json)|*.json|Tutti i file (*.*)|*.*"
+            Title = I18n.T("wiz_lbl_json"),
+            Filter = "Firebase JSON (*.json)|*.json|All files (*.*)|*.*"
         };
         if (ofd.ShowDialog(this) == DialogResult.OK)
-        {
             LoadJsonFromPath(ofd.FileName);
-        }
     }
 
     private void LoadJsonFromPath(string filePath)
@@ -282,11 +272,7 @@ internal sealed class ProjectWizardDialog : Form
             var proj = root.TryGetProperty("project_id", out var pp) ? pp.GetString() : null;
             if (!string.Equals(type, "service_account", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(proj))
             {
-                MessageBox.Show(this,
-                    "Questo file non sembra una chiave Service Account di Firebase (manca 'type: service_account' o 'project_id').\n\nClicca su 'Come scarico il .json da Firebase?' per vedere dove scaricarlo.",
-                    "File JSON non valido",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+                MessageBox.Show(this, I18n.T("wiz_err_invalid_sa"), "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             _pendingRawJson = raw;
@@ -295,7 +281,7 @@ internal sealed class ProjectWizardDialog : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossibile leggere il file JSON:\n{ex.Message}", "Errore lettura file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, ex.Message, "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -314,7 +300,7 @@ internal sealed class ProjectWizardDialog : Form
                 Directory = _item.Directory,
                 ProjectId = _item.Report.SelectedProject,
                 Mode = "quarantined",
-                Notes = "Cartella archiviata / bloccata dall'utente"
+                Notes = "Quarantined via FireGate UI"
             });
         }
         Changed = true;
@@ -326,7 +312,7 @@ internal sealed class ProjectWizardDialog : Form
     {
         if (!_chkHosting.Checked && !_chkDatabase.Checked && !_chkFunctions.Checked)
         {
-            MessageBox.Show(this, "Spunta almeno un servizio autorizzato (es. Sito Web o Database).", "Attenzione", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, I18n.T("wiz_err_no_target"), "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -347,7 +333,7 @@ internal sealed class ProjectWizardDialog : Form
             else if (p?.Mode == "authorized" && !string.IsNullOrWhiteSpace(p.VaultKeyId))
             {
                 var keyMeta = VaultService.GetKeyMetadata(p.VaultKeyId)
-                    ?? throw new InvalidOperationException("Chiave Vault non trovata. Ricarica il file .json.");
+                    ?? throw new InvalidOperationException(I18n.T("wiz_err_missing_json"));
 
                 ProjectInitializer.WriteFirebaserc(_item.Directory, keyMeta.ProjectId);
                 p.ClientName = _txtName.Text.Trim();
@@ -357,11 +343,7 @@ internal sealed class ProjectWizardDialog : Form
             }
             else
             {
-                MessageBox.Show(this,
-                    "Prima di attivare la protezione devi scegliere o trascinare il file .json scaricato da Firebase!",
-                    "Manca il file .json",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+                MessageBox.Show(this, I18n.T("wiz_err_missing_json"), "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -371,7 +353,7 @@ internal sealed class ProjectWizardDialog : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Errore salvataggio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, ex.Message, "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

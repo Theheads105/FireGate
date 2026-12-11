@@ -96,11 +96,24 @@ try
         AllowedTargets = new List<string> { "functions", "firestore:rules" }
     });
 
+    I18n.SetLanguage("it");
     var mismatchReport = GateVerifier.Verify(projDir);
     Assert(!mismatchReport.Passed && mismatchReport.Anomalies.Any(a => a.Code == "SERVICE_ACCOUNT_PROJECT_MISMATCH"),
         "Cross-client Service Account <-> Project mismatch is blocked");
     Assert(mismatchReport.OfficialMessage.Contains("pubblichi nuovamente nel posto sbagliato"),
-        "Official suspension quote returned on mismatch");
+        "Official Italian suspension quote returned when language is 'it'");
+
+    I18n.SetLanguage("en");
+    var enMismatch = GateVerifier.Verify(projDir);
+    Assert(enMismatch.OfficialMessage.Contains("publishing to the wrong place yet again"),
+        "Localized English suspension quote returned when language is 'en'");
+
+    I18n.SetLanguage("ja");
+    var jaMismatch = GateVerifier.Verify(projDir);
+    Assert(jaMismatch.OfficialMessage.Contains("間違った場所に公開"),
+        "Localized Japanese suspension quote returned when language is 'ja'");
+
+    I18n.SetLanguage("it");
 
     // 4. Bind right key & test `allowed_targets` blocking `--only hosting` and wildcard deploy!
     RegistryService.UpsertProfile(new ProjectProfile

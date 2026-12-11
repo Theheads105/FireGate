@@ -1,7 +1,5 @@
 #if WINDOWS_GUI
-using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -12,33 +10,46 @@ using FireGate.Security;
 namespace FireGate.Gui;
 
 /// <summary>
-/// Main native Windows Desktop & System Tray window modeled on Roberto's crisp card-row UI.
+/// Main native Windows Desktop & System Tray window with live 8-language switching.
 /// </summary>
 public sealed class MainForm : Form
 {
     private readonly NotifyIcon _trayIcon;
+    private readonly ToolStripMenuItem _trayMenuOpen;
+    private readonly ToolStripMenuItem _trayMenuNew;
+    private readonly ToolStripMenuItem _trayMenuRescan;
+    private readonly ToolStripMenuItem _trayMenuExit;
     private readonly FileSystemWatcher _watcher;
     private readonly Panel _scrollHost;
+    private readonly RoundedPanel _legendBar;
     private readonly Label _lblHeaderActive;
     private readonly Label _lblHeaderSub;
     private readonly Label _lblHeaderBadge;
+    private readonly PillButton _btnNewProj;
+    private readonly PillButton _btnScan;
     private readonly CheckBox _chkStartup;
     private readonly CheckBox _chkPopupApproval;
     private readonly PillButton _btnCleanTraps;
+    private readonly PillButton _btnGuide;
+    private readonly PillButton _btnAudit;
+    private readonly ComboBox _cmbLang;
 
     private WorkspaceScanResult? _lastScan;
     private bool _allowRealExit;
     private bool _shownTrayHint;
     private bool _handlingApproval;
+    private bool _suppressLangEvent;
     private System.Windows.Forms.Timer? _debounceTimer;
     private readonly System.Windows.Forms.Timer _approvalTimer;
 
     public MainForm(bool startMinimizedToTray = false)
     {
-        Text = "FireGate™ — Gestore Progetti Firebase e Scudo Deploy";
+        I18n.ReloadFromRegistry();
+
+        Text = I18n.T("app_title");
         Icon = GraphicsHelpers.LoadEmbeddedAppIcon();
-        Size = new Size(880, 650);
-        MinimumSize = new Size(780, 520);
+        Size = new Size(900, 650);
+        MinimumSize = new Size(800, 520);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = UiPalette.WindowBg;
         Font = new Font("Segoe UI", 9.5f);
@@ -48,7 +59,7 @@ public sealed class MainForm : Form
         var headerCard = new RoundedPanel
         {
             Location = new Point(18, 14),
-            Size = new Size(828, 86),
+            Size = new Size(848, 86),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             FillColor = UiPalette.HeaderDark,
             BorderColor = Color.FromArgb(30, 41, 59),
@@ -66,7 +77,6 @@ public sealed class MainForm : Form
 
         _lblHeaderActive = new Label
         {
-            Text = "SCUDO FIREGATE: ATTIVO",
             Font = new Font("Segoe UI", 13f, FontStyle.Bold),
             ForeColor = UiPalette.CyanAccent,
             BackColor = Color.Transparent,
@@ -76,82 +86,82 @@ public sealed class MainForm : Form
 
         _lblHeaderBadge = new Label
         {
-            Text = " 0 PROTETTI ",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             ForeColor = Color.White,
             BackColor = UiPalette.OrangeBadge,
-            Location = new Point(318, 19),
+            Location = new Point(328, 19),
             AutoSize = true,
             Padding = new Padding(6, 2, 6, 2)
         };
 
         _lblHeaderSub = new Label
         {
-            Text = "Cassaforte Windows DPAPI  |  MCP & CLI attivi  |  Trascina il file .json sulla riga del progetto",
             Font = new Font("Segoe UI", 9f),
             ForeColor = Color.FromArgb(186, 198, 216),
             BackColor = Color.Transparent,
             Location = new Point(83, 48),
-            Size = new Size(460, 22),
+            Size = new Size(455, 22),
             AutoEllipsis = true
         };
 
-        var btnNewProj = new PillButton
+        _btnNewProj = new PillButton
         {
-            Text = "+ Nuovo Progetto",
-            Size = new Size(142, 40),
-            Location = new Point(526, 23),
+            Size = new Size(148, 40),
+            Location = new Point(536, 23),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FillColor = UiPalette.GreenBtn,
             HoverColor = Color.FromArgb(21, 128, 61)
         };
-        btnNewProj.Click += (_, _) => OpenNewProjectWizard();
+        _btnNewProj.Click += (_, _) => OpenNewProjectWizard();
 
-        var btnScan = new PillButton
+        _btnScan = new PillButton
         {
-            Text = "Scansiona Cartelle",
-            Size = new Size(142, 40),
-            Location = new Point(674, 23),
+            Size = new Size(146, 40),
+            Location = new Point(690, 23),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FillColor = UiPalette.BlueBtn,
             HoverColor = Color.FromArgb(29, 78, 216)
         };
-        btnScan.Click += (_, _) => ReloadProjects();
+        _btnScan.Click += (_, _) => ReloadProjects();
 
-        headerCard.Controls.AddRange(new Control[] { picLogo, _lblHeaderActive, _lblHeaderBadge, _lblHeaderSub, btnNewProj, btnScan });
+        headerCard.Controls.AddRange(new Control[] { picLogo, _lblHeaderActive, _lblHeaderBadge, _lblHeaderSub, _btnNewProj, _btnScan });
 
-        // --- 2. LEGEND BAR ---
-        var legendBar = new RoundedPanel
+        // --- 2. LEGEND BAR + LIVE LANGUAGE SELECTOR ---
+        _legendBar = new RoundedPanel
         {
             Location = new Point(18, 110),
-            Size = new Size(828, 44),
+            Size = new Size(848, 44),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             FillColor = Color.White,
             BorderColor = Color.FromArgb(226, 232, 240),
             CornerRadius = 9
         };
 
-        var lblLegTitle = new Label
+        _cmbLang = new ComboBox
         {
-            Text = "Legenda Righe:",
+            DropDownStyle = ComboBoxStyle.DropDownList,
             Font = new Font("Segoe UI Semibold", 9f),
-            ForeColor = UiPalette.TextPrimary,
-            BackColor = Color.White,
-            Location = new Point(14, 12),
-            AutoSize = true
+            Size = new Size(126, 26),
+            Location = new Point(710, 9),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
-
-        var pillWhite = BuildLegendBadge("Bianco = Da associare (Manca JSON)", Color.White, UiPalette.CardWhiteBorder, UiPalette.TextPrimary, new Point(112, 9));
-        var pillGreen = BuildLegendBadge("Verdino = Protetta con JSON (Sicura)", UiPalette.CardGreenBg, UiPalette.CardGreenBorder, UiPalette.CardGreenText, new Point(332, 9));
-        var pillAmber = BuildLegendBadge("Arancio = Bloccata (_OLD)", UiPalette.CardAmberBg, UiPalette.CardAmberBorder, UiPalette.CardAmberText, new Point(564, 9));
-
-        legendBar.Controls.AddRange(new Control[] { lblLegTitle, pillWhite, pillGreen, pillAmber });
+        PopulateLanguageCombo();
+        _cmbLang.SelectedIndexChanged += (_, _) =>
+        {
+            if (_suppressLangEvent) return;
+            if (_cmbLang.SelectedItem is LangComboItem item)
+            {
+                I18n.SetLanguage(item.Option.Code, persist: true);
+                ApplyLocalization();
+                ReloadProjects();
+            }
+        };
 
         // --- 3. SCROLLABLE PROJECT ROWS HOST ---
         _scrollHost = new Panel
         {
             Location = new Point(18, 164),
-            Size = new Size(828, 378),
+            Size = new Size(848, 378),
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             AutoScroll = true,
             BackColor = UiPalette.WindowBg
@@ -162,7 +172,7 @@ public sealed class MainForm : Form
         var bottomBar = new RoundedPanel
         {
             Location = new Point(18, 552),
-            Size = new Size(828, 48),
+            Size = new Size(848, 48),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             FillColor = Color.White,
             BorderColor = Color.FromArgb(226, 232, 240),
@@ -172,7 +182,6 @@ public sealed class MainForm : Form
         var reg = RegistryService.Load();
         _chkStartup = new CheckBox
         {
-            Text = "Avvia con Windows (in Tray)",
             Font = new Font("Segoe UI Semibold", 9f),
             BackColor = Color.White,
             Location = new Point(16, 13),
@@ -183,10 +192,9 @@ public sealed class MainForm : Form
 
         _chkPopupApproval = new CheckBox
         {
-            Text = "Chiedi conferma popup prima del deploy",
             Font = new Font("Segoe UI", 9f),
             BackColor = Color.White,
-            Location = new Point(220, 13),
+            Location = new Point(225, 13),
             AutoSize = true,
             Checked = reg.GlobalRequireApproval
         };
@@ -199,9 +207,8 @@ public sealed class MainForm : Form
 
         _btnCleanTraps = new PillButton
         {
-            Text = "Pulisci Trappole",
-            Size = new Size(120, 32),
-            Location = new Point(468, 8),
+            Size = new Size(116, 32),
+            Location = new Point(496, 8),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FillColor = UiPalette.CardAmberBg,
             HoverColor = Color.FromArgb(254, 215, 170),
@@ -211,54 +218,52 @@ public sealed class MainForm : Form
         };
         _btnCleanTraps.Click += (_, _) => CleanOrphanTraps();
 
-        var btnGuide = new PillButton
+        _btnGuide = new PillButton
         {
-            Text = "Guida JSON",
             Size = new Size(106, 32),
-            Location = new Point(596, 8),
+            Location = new Point(618, 8),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FillColor = Color.FromArgb(241, 245, 249),
             HoverColor = Color.FromArgb(226, 232, 240),
             ForeColor = UiPalette.TextPrimary,
             BorderStrokeColor = UiPalette.CardWhiteBorder
         };
-        btnGuide.Click += (_, _) => InfoDialogs.ShowJsonGuideDialog(this);
+        _btnGuide.Click += (_, _) => InfoDialogs.ShowJsonGuideDialog(this);
 
-        var btnAudit = new PillButton
+        _btnAudit = new PillButton
         {
-            Text = "Storico Deploy",
-            Size = new Size(110, 32),
-            Location = new Point(708, 8),
+            Size = new Size(108, 32),
+            Location = new Point(730, 8),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FillColor = Color.FromArgb(241, 245, 249),
             HoverColor = Color.FromArgb(226, 232, 240),
             ForeColor = UiPalette.TextPrimary,
             BorderStrokeColor = UiPalette.CardWhiteBorder
         };
-        btnAudit.Click += (_, _) => InfoDialogs.ShowAuditDialog(this);
+        _btnAudit.Click += (_, _) => InfoDialogs.ShowAuditDialog(this);
 
-        bottomBar.Controls.AddRange(new Control[] { _chkStartup, _chkPopupApproval, _btnCleanTraps, btnGuide, btnAudit });
+        bottomBar.Controls.AddRange(new Control[] { _chkStartup, _chkPopupApproval, _btnCleanTraps, _btnGuide, _btnAudit });
 
-        Controls.AddRange(new Control[] { headerCard, legendBar, _scrollHost, bottomBar });
+        Controls.AddRange(new Control[] { headerCard, _legendBar, _scrollHost, bottomBar });
 
         // --- SYSTEM TRAY ---
         var trayMenu = new ContextMenuStrip();
-        trayMenu.Items.Add("Apri FireGate", null, (_, _) => RestoreFromTray());
-        trayMenu.Items.Add("+ Nuovo Progetto...", null, (_, _) => { RestoreFromTray(); OpenNewProjectWizard(); });
-        trayMenu.Items.Add("Riscansiona Cartelle", null, (_, _) => ReloadProjects());
-        trayMenu.Items.Add(new ToolStripSeparator());
-        trayMenu.Items.Add("Esci definitivamente", null, (_, _) => { _allowRealExit = true; _trayIcon.Visible = false; Application.Exit(); });
+        _trayMenuOpen = new ToolStripMenuItem("", null, (_, _) => RestoreFromTray());
+        _trayMenuNew = new ToolStripMenuItem("", null, (_, _) => { RestoreFromTray(); OpenNewProjectWizard(); });
+        _trayMenuRescan = new ToolStripMenuItem("", null, (_, _) => ReloadProjects());
+        _trayMenuExit = new ToolStripMenuItem("", null, (_, _) => { _allowRealExit = true; _trayIcon.Visible = false; Application.Exit(); });
+        trayMenu.Items.AddRange(new ToolStripItem[] { _trayMenuOpen, _trayMenuNew, _trayMenuRescan, new ToolStripSeparator(), _trayMenuExit });
 
         _trayIcon = new NotifyIcon
         {
             Icon = Icon,
-            Text = "FireGate™ — Scudo Deploy Firebase",
+            Text = "FireGate™",
             ContextMenuStrip = trayMenu,
             Visible = true
         };
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
 
-        // --- LIVE FILE WATCHER (detects AI agent `fbm_init_project` in real time!) ---
+        // --- LIVE FILE WATCHER ---
         var dataDir = PathUtils.EnsureDataDir();
         _watcher = new FileSystemWatcher(dataDir, "*.json")
         {
@@ -274,6 +279,7 @@ public sealed class MainForm : Form
         _approvalTimer.Tick += (_, _) => PollDeployApprovals();
         _approvalTimer.Start();
 
+        ApplyLocalization();
         ReloadProjects();
 
         if (startMinimizedToTray)
@@ -282,6 +288,76 @@ public sealed class MainForm : Form
             ShowInTaskbar = false;
             Load += (_, _) => Hide();
         }
+    }
+
+    private sealed record LangComboItem(LanguageOption Option)
+    {
+        public override string ToString() => $"{Option.DisplayName} ({Option.Code.ToUpperInvariant()})";
+    }
+
+    private void PopulateLanguageCombo()
+    {
+        _suppressLangEvent = true;
+        _cmbLang.Items.Clear();
+        var langs = I18n.GetAvailableLanguages();
+        var cur = I18n.CurrentLanguage;
+        var selIdx = 0;
+        for (var i = 0; i < langs.Count; i++)
+        {
+            _cmbLang.Items.Add(new LangComboItem(langs[i]));
+            if (string.Equals(langs[i].Code, cur, StringComparison.OrdinalIgnoreCase))
+                selIdx = i;
+        }
+        if (_cmbLang.Items.Count > 0) _cmbLang.SelectedIndex = selIdx;
+        _suppressLangEvent = false;
+    }
+
+    private void ApplyLocalization()
+    {
+        Text = I18n.T("app_title");
+        _lblHeaderActive.Text = I18n.T("shield_active");
+        _lblHeaderBadge.Location = new Point(_lblHeaderActive.Right + 12, 19);
+        _lblHeaderSub.Text = I18n.T("header_sub");
+        _btnNewProj.Text = I18n.T("btn_new_project");
+        _btnScan.Text = I18n.T("btn_scan");
+
+        _chkStartup.Text = I18n.T("chk_startup");
+        _chkPopupApproval.Location = new Point(_chkStartup.Right + 16, 13);
+        _chkPopupApproval.Text = I18n.T("chk_popup");
+
+        _btnGuide.Text = I18n.T("btn_guide");
+        _btnAudit.Text = I18n.T("btn_audit");
+
+        _trayMenuOpen.Text = I18n.T("tray_open");
+        _trayMenuNew.Text = I18n.T("tray_new");
+        _trayMenuRescan.Text = I18n.T("tray_rescan");
+        _trayMenuExit.Text = I18n.T("tray_exit");
+
+        // Rebuild Legend Pills + keep Language ComboBox on the right
+        _legendBar.SuspendLayout();
+        _legendBar.Controls.Clear();
+
+        var lblLegTitle = new Label
+        {
+            Text = I18n.T("legend_title"),
+            Font = new Font("Segoe UI Semibold", 9f),
+            ForeColor = UiPalette.TextPrimary,
+            BackColor = Color.White,
+            Location = new Point(14, 12),
+            AutoSize = true
+        };
+        _legendBar.Controls.Add(lblLegTitle);
+
+        var x = lblLegTitle.PreferredWidth + 24;
+        var p1 = BuildLegendBadge(I18n.T("legend_white"), Color.White, UiPalette.CardWhiteBorder, UiPalette.TextPrimary, new Point(x, 9));
+        x += p1.Width + 8;
+        var p2 = BuildLegendBadge(I18n.T("legend_green"), UiPalette.CardGreenBg, UiPalette.CardGreenBorder, UiPalette.CardGreenText, new Point(x, 9));
+        x += p2.Width + 8;
+        var p3 = BuildLegendBadge(I18n.T("legend_amber"), UiPalette.CardAmberBg, UiPalette.CardAmberBorder, UiPalette.CardAmberText, new Point(x, 9));
+
+        _cmbLang.Location = new Point(_legendBar.Width - _cmbLang.Width - 12, 9);
+        _legendBar.Controls.AddRange(new Control[] { p1, p2, p3, _cmbLang });
+        _legendBar.ResumeLayout(performLayout: true);
     }
 
     private void OnExternalDataChanged(object sender, FileSystemEventArgs e)
@@ -300,6 +376,9 @@ public sealed class MainForm : Form
     private void DebounceTick(object? sender, EventArgs e)
     {
         _debounceTimer?.Stop();
+        I18n.ReloadFromRegistry();
+        PopulateLanguageCombo();
+        ApplyLocalization();
         ReloadProjects();
     }
 
@@ -313,7 +392,7 @@ public sealed class MainForm : Form
             if (!_shownTrayHint)
             {
                 _shownTrayHint = true;
-                _trayIcon.ShowBalloonTip(2500, "FireGate resta attivo in System Tray", "Doppio clic sull'icona per riaprire, oppure tasto destro -> Esci definitivamente.", ToolTipIcon.Info);
+                _trayIcon.ShowBalloonTip(2500, I18n.T("tray_balloon_title"), I18n.T("tray_balloon_body"), ToolTipIcon.Info);
             }
             return;
         }
@@ -392,9 +471,7 @@ public sealed class MainForm : Form
             ReloadProjects();
             var createdItem = _lastScan?.Projects.FirstOrDefault(p => PathUtils.NormalizeKey(p.Directory) == PathUtils.NormalizeKey(dlg.CreatedDirectory));
             if (createdItem is not null)
-            {
                 OpenProjectWizard(createdItem);
-            }
         }
     }
 
@@ -402,20 +479,14 @@ public sealed class MainForm : Form
     {
         using var wiz = new ProjectWizardDialog(item, droppedJsonPath);
         if (wiz.ShowDialog(this) == DialogResult.OK && wiz.Changed)
-        {
             ReloadProjects();
-        }
     }
 
     private void CleanOrphanTraps()
     {
         if (_lastScan is null || _lastScan.OrphanTraps.Count == 0) return;
         var list = string.Join("\n", _lastScan.OrphanTraps.Select(t => $"• {t.RawDirectory} -> {t.ProjectId}"));
-        if (MessageBox.Show(this,
-                $"Trovate associazioni orfane in firebase-tools (cartelle senza .firebaserc che rischiano deploy errati):\n\n{list}\n\nVuoi rimuoverle adesso?",
-                "Pulizia Trappole Orfane",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) == DialogResult.Yes)
+        if (MessageBox.Show(this, list, "FireGate", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
         {
             foreach (var t in _lastScan.OrphanTraps)
                 FirebaseInspector.RemoveOrphanActiveProject(t.RawDirectory);
@@ -429,17 +500,17 @@ public sealed class MainForm : Form
 
         var protectedCount = _lastScan.Projects.Count(p => p.Report.Passed);
         var totalCount = _lastScan.Projects.Count;
-        _lblHeaderBadge.Text = $"  {protectedCount} / {totalCount} PROTETTI  ";
+        _lblHeaderBadge.Text = I18n.Tf("badge_protected", protectedCount, totalCount);
         _lblHeaderBadge.BackColor = protectedCount > 0 ? UiPalette.GreenBtn : UiPalette.OrangeBadge;
+        _lblHeaderBadge.Location = new Point(_lblHeaderActive.Right + 12, 19);
 
         _btnCleanTraps.Visible = _lastScan.OrphanTraps.Count > 0;
         if (_lastScan.OrphanTraps.Count > 0)
-            _btnCleanTraps.Text = $"Trappole ({_lastScan.OrphanTraps.Count})";
+            _btnCleanTraps.Text = I18n.Tf("btn_traps", _lastScan.OrphanTraps.Count);
 
         _scrollHost.SuspendLayout();
         _scrollHost.Controls.Clear();
 
-        // Sort: Protected first, Pending/Unconfigured second, Quarantined last
         var ordered = _lastScan.Projects
             .OrderBy(p => p.Report.Profile?.Mode == "quarantined" ? 2 : p.Report.Passed ? 0 : 1)
             .ThenBy(p => Path.GetFileName(p.Directory), StringComparer.OrdinalIgnoreCase)
@@ -462,9 +533,7 @@ public sealed class MainForm : Form
     {
         var targetW = Math.Max(680, _scrollHost.ClientSize.Width - 6);
         foreach (Control c in _scrollHost.Controls)
-        {
             c.Width = targetW;
-        }
     }
 
     private RoundedPanel BuildProjectRowCard(ScannedProjectItem item)
@@ -494,9 +563,9 @@ public sealed class MainForm : Form
         };
 
         var displayTitle = !string.IsNullOrWhiteSpace(p?.ClientName) ? p!.ClientName : Path.GetFileName(item.Directory);
-        var statusTag = isProtected ? "  • PROTETTO"
-            : isQuarantined ? "  • BLOCCATO (ARCHIVIO)"
-            : p?.Mode == "pending_json" ? "  • NUOVO (IN ATTESA DI JSON)"
+        var statusTag = isProtected ? I18n.T("tag_protected")
+            : isQuarantined ? I18n.T("tag_quarantined")
+            : p?.Mode == "pending_json" ? I18n.T("tag_pending")
             : "";
 
         var lblName = new Label
@@ -514,16 +583,16 @@ public sealed class MainForm : Form
         if (isProtected)
         {
             var humanPerms = DescribeHumanPermissions(p!.AllowedTargets);
-            line2Text = $"Progetto Firebase: {r.SelectedProject}   |   Autorizzato: {humanPerms}";
+            line2Text = I18n.Tf("row_protected_line2", r.SelectedProject ?? "-", humanPerms);
         }
         else if (isQuarantined)
         {
-            line2Text = $"Qualsiasi deploy da questa cartella è bloccato. ({p?.Notes})";
+            line2Text = I18n.Tf("row_quarantined_line2", p?.Notes ?? "");
         }
         else
         {
-            var projHint = !string.IsNullOrWhiteSpace(r.RcDefaultProject) ? $"Progetto rilevato: {r.RcDefaultProject}  —  " : "";
-            line2Text = $"{projHint}Clicca su questa riga o trascina qui il file .json per proteggere il progetto";
+            var projHint = !string.IsNullOrWhiteSpace(r.RcDefaultProject) ? I18n.Tf("row_detected_prefix", r.RcDefaultProject) : "";
+            line2Text = $"{projHint}{I18n.T("row_drop_hint")}";
         }
 
         var lblLine2 = new Label
@@ -533,7 +602,7 @@ public sealed class MainForm : Form
             ForeColor = UiPalette.TextSecondary,
             BackColor = fill,
             Location = new Point(18, 37),
-            Size = new Size(540, 20),
+            Size = new Size(555, 20),
             AutoEllipsis = true,
             Cursor = Cursors.Hand
         };
@@ -545,19 +614,19 @@ public sealed class MainForm : Form
             ForeColor = UiPalette.TextMuted,
             BackColor = fill,
             Location = new Point(18, 59),
-            Size = new Size(540, 18),
+            Size = new Size(555, 18),
             AutoEllipsis = true,
             Cursor = Cursors.Hand
         };
 
         var actionBtn = new PillButton
         {
-            Size = new Size(216, 36),
-            Location = new Point(card.Width - 234, 25),
+            Size = new Size(220, 36),
+            Location = new Point(card.Width - 238, 25),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Text = isProtected ? "Protetta · JSON Attivo"
-                : isQuarantined ? "Bloccata (Clicca per gestire)"
-                : "Non configurata (Carica JSON)",
+            Text = isProtected ? I18n.T("row_btn_protected")
+                : isQuarantined ? I18n.T("row_btn_quarantined")
+                : I18n.T("row_btn_unlinked"),
             FillColor = isProtected ? UiPalette.GreenBtn
                 : isQuarantined ? UiPalette.OrangeBadge
                 : Color.White,
@@ -575,7 +644,6 @@ public sealed class MainForm : Form
         lblDir.Click += OpenRow;
         actionBtn.Click += OpenRow;
 
-        // Drag & Drop .json directly onto the row!
         card.DragEnter += (_, e) =>
         {
             if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
@@ -597,9 +665,7 @@ public sealed class MainForm : Form
             card.BorderColor = border;
             card.Invalidate();
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            {
                 OpenProjectWizard(item, files[0]);
-            }
         };
 
         card.Controls.AddRange(new Control[] { lblName, lblLine2, lblDir, actionBtn });
@@ -608,20 +674,21 @@ public sealed class MainForm : Form
 
     private static string DescribeHumanPermissions(List<string> targets)
     {
-        if (targets.Contains("*")) return "Tutto (Sito, DB, Functions)";
+        if (targets.Contains("*")) return I18n.T("perm_all");
         var parts = new List<string>();
-        if (targets.Any(t => t.StartsWith("hosting"))) parts.Add("Sito Web");
-        if (targets.Any(t => t.StartsWith("firestore") || t == "storage" || t == "database")) parts.Add("Regole DB");
-        if (targets.Any(t => t.StartsWith("functions"))) parts.Add("Functions");
+        if (targets.Any(t => t.StartsWith("hosting"))) parts.Add(I18n.T("perm_hosting"));
+        if (targets.Any(t => t.StartsWith("firestore") || t == "storage" || t == "database")) parts.Add(I18n.T("perm_db"));
+        if (targets.Any(t => t.StartsWith("functions"))) parts.Add(I18n.T("perm_fn"));
         return parts.Count > 0 ? string.Join(", ", parts) : string.Join(", ", targets);
     }
 
     private static Control BuildLegendBadge(string text, Color bg, Color border, Color fg, Point location)
     {
+        var w = TextRenderer.MeasureText(text, new Font("Segoe UI Semibold", 8.3f)).Width + 18;
         var p = new RoundedPanel
         {
             Location = location,
-            Size = new Size(text.Length * 6 + 22, 26),
+            Size = new Size(w, 26),
             FillColor = bg,
             BorderColor = border,
             CornerRadius = 12

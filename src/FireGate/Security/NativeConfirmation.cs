@@ -75,14 +75,9 @@ public static class NativeConfirmation
         string directory,
         string details)
     {
-        var message =
-            $"RICHIESTA MODIFICA POLICY DI SICUREZZA ({actor.ToUpperInvariant()})\n\n" +
-            $"Operazione: {operationSummary}\n" +
-            $"Directory:  {directory}\n" +
-            $"Dettagli:   {details}\n\n" +
-            $"Confermi questa modifica alle regole di protezione FireGate?";
-
-        var title = "FireGate™ · Modifica Regole di Sicurezza";
+        I18n.ReloadFromRegistry();
+        var message = I18n.Tf("pop_msgbox_policy", actor.ToUpperInvariant(), operationSummary, directory, details);
+        var title = I18n.T("pop_win_title");
 
         if (OperatingSystem.IsWindows())
         {
@@ -146,6 +141,7 @@ public static class NativeConfirmation
         string directory,
         IReadOnlyList<string> targets)
     {
+        I18n.ReloadFromRegistry();
         if (OperatingSystem.IsWindows() && IsDesktopGuiAlive())
         {
             var guiRes = TryRequestViaRunningGui(actor, clientName, projectId, identity, directory, targets);
@@ -153,17 +149,9 @@ public static class NativeConfirmation
                 return guiRes.Value;
         }
 
-        var targetList = targets.Count > 0 ? string.Join(", ", targets) : "(nessun filtro --only)";
-        var message =
-            $"RICHIESTA DI DEPLOY FIREBASE ({actor.ToUpperInvariant()})\n\n" +
-            $"Cliente:    {clientName}\n" +
-            $"Progetto:   {projectId}\n" +
-            $"Identità:   {identity}\n" +
-            $"Directory:  {directory}\n" +
-            $"Bersagli:   {targetList}\n\n" +
-            $"Confermi l'esecuzione effettiva del deploy?";
-
-        var title = "FireGate™ · Conferma Pre-Operativa";
+        var targetList = targets.Count > 0 ? string.Join(", ", targets) : "(all)";
+        var message = I18n.Tf("pop_msgbox_deploy", actor.ToUpperInvariant(), clientName, projectId, identity, directory, targetList);
+        var title = I18n.T("pop_win_title");
 
         if (OperatingSystem.IsWindows())
         {

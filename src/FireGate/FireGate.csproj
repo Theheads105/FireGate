@@ -14,7 +14,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <Authors>Roberto (Theheads105)</Authors>
     <Description>Native Windows Desktop &amp; System Tray Firebase Safety Gate, DPAPI Service Account Vault, and MCP Server.</Description>
     <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>

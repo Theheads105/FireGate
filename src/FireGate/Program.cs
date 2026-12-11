@@ -355,6 +355,21 @@ public static class Program
                     return 0;
                 }
 
+                case "lang":
+                case "language":
+                {
+                    if (positional.Count > 1)
+                    {
+                        I18n.SetLanguage(positional[1], persist: true);
+                    }
+                    var langs = I18n.GetAvailableLanguages();
+                    if (asJson)
+                        Console.WriteLine(JsonSerializer.Serialize(new { current = I18n.CurrentLanguage, available = langs }, JsonDefaults.IndentedOptions));
+                    else
+                        Console.WriteLine($"Active language: {I18n.CurrentLanguage} (available: {string.Join(", ", langs.Select(l => $"{l.Code}={l.DisplayName}"))})");
+                    return 0;
+                }
+
                 default:
                     throw new InvalidOperationException($"Unknown command '{cmd}'. Run 'fbm --help' for usage.");
             }

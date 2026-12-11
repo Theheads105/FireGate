@@ -8,9 +8,6 @@ using FireGate.Security;
 
 namespace FireGate.Gui;
 
-/// <summary>
-/// Simple dialog for "+ Nuovo Progetto" to pick/create a folder and register it in FireGate.
-/// </summary>
 internal sealed class NewProjectDialog : Form
 {
     private readonly TextBox _txtFolder;
@@ -23,7 +20,7 @@ internal sealed class NewProjectDialog : Form
 
     public NewProjectDialog()
     {
-        Text = "Nuovo Progetto Firebase";
+        Text = I18n.T("new_win_title");
         Icon = GraphicsHelpers.LoadEmbeddedAppIcon();
         Size = new Size(540, 360);
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -35,7 +32,7 @@ internal sealed class NewProjectDialog : Form
 
         var lblTitle = new Label
         {
-            Text = "Inizializza Nuovo Progetto Locale",
+            Text = I18n.T("new_head"),
             Font = new Font("Segoe UI Semibold", 12.5f),
             Location = new Point(22, 16),
             AutoSize = true
@@ -43,13 +40,15 @@ internal sealed class NewProjectDialog : Form
 
         var lblSub = new Label
         {
-            Text = "Scegli o crea la cartella: comparirà in lista pronta per ricevere il file .json di Firebase.",
+            Text = I18n.T("new_sub"),
             ForeColor = UiPalette.TextSecondary,
             Location = new Point(22, 44),
-            AutoSize = true
+            Size = new Size(490, 22),
+            AutoEllipsis = true
         };
 
-        var lblDir = new Label { Text = "Cartella del progetto:", Font = new Font("Segoe UI Semibold", 9.5f), Location = new Point(22, 78), AutoSize = true };
+        var lblDir = new Label { Text = I18n.T("new_lbl_dir"), Font = new Font("Segoe UI Semibold", 9.5f), Location = new Point(22, 78), AutoSize = true };
+        _txtName = new TextBox { Location = new Point(24, 166), Size = new Size(480, 28) };
         _txtFolder = new TextBox { Location = new Point(24, 102), Size = new Size(380, 28), Text = Directory.Exists(@"C:\Roby") ? @"C:\Roby\" : "" };
         _txtFolder.TextChanged += (_, _) =>
         {
@@ -60,7 +59,7 @@ internal sealed class NewProjectDialog : Form
 
         var btnBrowse = new PillButton
         {
-            Text = "Sfoglia...",
+            Text = I18n.T("new_btn_browse"),
             Location = new Point(412, 100),
             Size = new Size(92, 30),
             FillColor = UiPalette.BlueBtn
@@ -69,29 +68,28 @@ internal sealed class NewProjectDialog : Form
         {
             using var fbd = new FolderBrowserDialog
             {
-                Description = "Seleziona o crea la cartella del progetto Firebase",
+                Description = I18n.T("new_lbl_dir"),
                 ShowNewFolderButton = true,
                 SelectedPath = Directory.Exists(@"C:\Roby") ? @"C:\Roby" : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             };
-            if (fbd.ShowDialog(this) == DialogResult.OK)
+            if (fbd.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(fbd.SelectedPath))
             {
                 _txtFolder.Text = fbd.SelectedPath;
                 _txtName.Text = Path.GetFileName(fbd.SelectedPath.TrimEnd('\\', '/'));
             }
         };
 
-        var lblName = new Label { Text = "Nome progetto / cliente:", Font = new Font("Segoe UI Semibold", 9.5f), Location = new Point(22, 142), AutoSize = true };
-        _txtName = new TextBox { Location = new Point(24, 166), Size = new Size(480, 28) };
+        var lblName = new Label { Text = I18n.T("new_lbl_name"), Font = new Font("Segoe UI Semibold", 9.5f), Location = new Point(22, 142), AutoSize = true };
 
-        _chkHosting = new CheckBox { Text = "Prepara Sito Web (Hosting)", Location = new Point(26, 206), AutoSize = true, Checked = true };
-        _chkDb = new CheckBox { Text = "Prepara Regole Database (Firestore)", Location = new Point(260, 206), AutoSize = true, Checked = true };
-        _chkFunctions = new CheckBox { Text = "Usa anche Cloud Functions", Location = new Point(26, 234), AutoSize = true, Checked = false };
+        _chkHosting = new CheckBox { Text = I18n.T("new_chk_hosting"), Location = new Point(26, 206), AutoSize = true, Checked = true };
+        _chkDb = new CheckBox { Text = I18n.T("new_chk_db"), Location = new Point(260, 206), AutoSize = true, Checked = true };
+        _chkFunctions = new CheckBox { Text = I18n.T("new_chk_fn"), Location = new Point(26, 234), AutoSize = true, Checked = false };
 
         var btnCancel = new PillButton
         {
-            Text = "Annulla",
-            Location = new Point(296, 272),
-            Size = new Size(94, 36),
+            Text = I18n.T("btn_cancel"),
+            Location = new Point(290, 272),
+            Size = new Size(96, 36),
             FillColor = Color.White,
             HoverColor = Color.FromArgb(226, 232, 240),
             ForeColor = UiPalette.TextPrimary,
@@ -101,9 +99,9 @@ internal sealed class NewProjectDialog : Form
 
         var btnCreate = new PillButton
         {
-            Text = "Crea Progetto",
-            Location = new Point(398, 272),
-            Size = new Size(106, 36),
+            Text = I18n.T("new_btn_create"),
+            Location = new Point(394, 272),
+            Size = new Size(110, 36),
             FillColor = UiPalette.GreenBtn,
             HoverColor = Color.FromArgb(21, 128, 61)
         };
@@ -123,7 +121,7 @@ internal sealed class NewProjectDialog : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "Errore", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, "FireGate", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         };
 
@@ -143,7 +141,7 @@ internal static class InfoDialogs
 
         using var f = new Form
         {
-            Text = "FireGate™ — Richiesta Autorizzazione Deploy",
+            Text = I18n.T("pop_win_title"),
             Icon = GraphicsHelpers.LoadEmbeddedAppIcon(),
             Size = new Size(560, 355),
             StartPosition = FormStartPosition.CenterScreen,
@@ -176,7 +174,7 @@ internal static class InfoDialogs
 
         var lblHead = new Label
         {
-            Text = "CONFERMA PRE-OPERATIVA DI DEPLOY",
+            Text = I18n.T("pop_head"),
             Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
             ForeColor = UiPalette.CyanAccent,
             BackColor = Color.Transparent,
@@ -186,7 +184,7 @@ internal static class InfoDialogs
 
         var lblActor = new Label
         {
-            Text = $"Richiesto da: {req.Actor.ToUpperInvariant()}  •  Controllo sicurezza superato",
+            Text = I18n.Tf("pop_actor", req.Actor.ToUpperInvariant()),
             Font = new Font("Segoe UI", 8.8f),
             ForeColor = Color.FromArgb(186, 198, 216),
             BackColor = Color.Transparent,
@@ -205,7 +203,7 @@ internal static class InfoDialogs
             CornerRadius = 10
         };
 
-        var targetsStr = req.Targets.Count > 0 ? string.Join(", ", req.Targets) : "Tutti i servizi";
+        var targetsStr = req.Targets.Count > 0 ? string.Join(", ", req.Targets) : "*";
         var lblDetails = new Label
         {
             Location = new Point(16, 14),
@@ -213,12 +211,7 @@ internal static class InfoDialogs
             BackColor = Color.White,
             ForeColor = UiPalette.TextPrimary,
             Font = new Font("Segoe UI", 10f),
-            Text =
-                $"Cliente / Nome :  {req.ClientName}\n" +
-                $"Progetto Cloud :  {req.ProjectId}\n" +
-                $"Bersaglio      :  --only {targetsStr}\n" +
-                $"Cartella Locale:  {req.Directory}\n" +
-                $"Chiave Vault   :  {req.Identity}"
+            Text = I18n.Tf("pop_details", req.ClientName, req.ProjectId, targetsStr, req.Directory, req.Identity)
         };
         detailsCard.Controls.Add(lblDetails);
 
@@ -226,7 +219,7 @@ internal static class InfoDialogs
 
         var btnReject = new PillButton
         {
-            Text = "Blocca Deploy",
+            Text = I18n.T("pop_btn_block"),
             Location = new Point(196, 262),
             Size = new Size(154, 42),
             FillColor = Color.FromArgb(220, 38, 38),
@@ -236,7 +229,7 @@ internal static class InfoDialogs
 
         var btnApprove = new PillButton
         {
-            Text = "Approva e Pubblica",
+            Text = I18n.T("pop_btn_approve"),
             Location = new Point(360, 262),
             Size = new Size(168, 42),
             FillColor = UiPalette.GreenBtn,
@@ -251,7 +244,7 @@ internal static class InfoDialogs
             f.TopMost = true;
             f.Activate();
             f.BringToFront();
-            btnReject.Focus(); // Default focus on Block for safety!
+            btnReject.Focus();
         };
 
         f.ShowDialog();
@@ -262,7 +255,7 @@ internal static class InfoDialogs
     {
         using var f = new Form
         {
-            Text = "Guida Rapida — Come scaricare il file .json da Firebase",
+            Text = I18n.T("guide_win_title"),
             Icon = GraphicsHelpers.LoadEmbeddedAppIcon(),
             Size = new Size(640, 470),
             StartPosition = FormStartPosition.CenterParent,
@@ -282,24 +275,12 @@ internal static class InfoDialogs
             BackColor = Color.White,
             Padding = new Padding(16),
             Font = new Font("Segoe UI", 9.8f),
-            Text =
-                "METODO 1 — Veloce direttamente da Firebase Console:\n" +
-                "  1. Apri console.firebase.google.com ed entra nel progetto.\n" +
-                "  2. Clicca l'Ingranaggio in alto a sinistra -> Impostazioni progetto -> Account di servizio.\n" +
-                "  3. Clicca 'Genera nuova chiave privata' per scaricare il file .json.\n" +
-                "  4. IMPORTANTE per il primo deploy: nella stessa pagina clicca 'Gestisci autorizzazioni account di servizio' -> menu IAM -> matita su firebase-adminsdk e aggiungi il ruolo 'Amministratore Firebase' (o 'Amministratore Firebase Hosting').\n\n" +
-                "METODO 2 — Da un Service Account già esistente o nuovo su Google Cloud:\n" +
-                "  1. Apri console.cloud.google.com/iam-admin/serviceaccounts e scegli il progetto.\n" +
-                "  2. Clicca sull'account (o '+ Crea account di servizio') -> scheda 'Chiavi (Keys)'.\n" +
-                "  3. Clicca 'Aggiungi chiave -> Crea nuova chiave -> JSON'.\n\n" +
-                "DOPO AVERLO CARICATO IN FIREGATE:\n" +
-                "  • FireGate cifra il file con Windows DPAPI: cancella pure il file .json dalla cartella Download!\n" +
-                "  • Quando tutti i tuoi progetti sono verdi, esegui una volta 'firebase logout' nel terminale: così nessun agente AI potrà mai pubblicare fuori da FireGate."
+            Text = I18n.T("guide_body")
         };
 
         var btnFirebase = new PillButton
         {
-            Text = "Apri Firebase Console",
+            Text = "Firebase Console",
             Location = new Point(18, 382),
             Size = new Size(175, 36),
             FillColor = UiPalette.BlueBtn
@@ -308,7 +289,7 @@ internal static class InfoDialogs
 
         var btnGcp = new PillButton
         {
-            Text = "Apri Google Cloud IAM",
+            Text = "Google Cloud IAM",
             Location = new Point(202, 382),
             Size = new Size(175, 36),
             FillColor = UiPalette.BlueBtn
@@ -317,7 +298,7 @@ internal static class InfoDialogs
 
         var btnClose = new PillButton
         {
-            Text = "Chiudi",
+            Text = I18n.T("btn_close"),
             Location = new Point(510, 382),
             Size = new Size(96, 36),
             FillColor = Color.FromArgb(100, 116, 139)
@@ -332,7 +313,7 @@ internal static class InfoDialogs
     {
         using var f = new Form
         {
-            Text = "Storico Verifiche e Deploy — FireGate",
+            Text = I18n.T("audit_win_title"),
             Icon = GraphicsHelpers.LoadEmbeddedAppIcon(),
             Size = new Size(780, 480),
             StartPosition = FormStartPosition.CenterParent,
@@ -349,9 +330,9 @@ internal static class InfoDialogs
             GridLines = true,
             Font = new Font("Consolas", 9f)
         };
-        lv.Columns.Add("Data / Ora", 170);
-        lv.Columns.Add("Evento", 190);
-        lv.Columns.Add("Progetto", 140);
+        lv.Columns.Add("Timestamp", 170);
+        lv.Columns.Add("Action", 200);
+        lv.Columns.Add("Project", 140);
         lv.Columns.Add("Directory", 240);
 
         foreach (var e in entries)

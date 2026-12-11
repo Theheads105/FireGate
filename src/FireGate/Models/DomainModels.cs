@@ -13,6 +13,12 @@ public sealed class RegistryStore
     [JsonPropertyName("globalRequireApproval")]
     public bool GlobalRequireApproval { get; set; } = true;
 
+    /// <summary>
+    /// Selected UI/CLI language code ("auto", "it", "en", "es", "fr", "de", "pt", "ja", "zh", or custom pack code).
+    /// </summary>
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "auto";
+
     [JsonPropertyName("profiles")]
     public List<ProjectProfile> Profiles { get; set; } = new();
 
